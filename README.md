@@ -9,7 +9,7 @@
 
 # Residue
 
-**Local malware and application analysis toolkit for Windows, built in Rust.**
+**Local malware analysis and application toolkit for Windows, built in Rust.**
 
 ![Version](https://img.shields.io/badge/VERSION-0.1.0-e4e4e2?style=for-the-badge&labelColor=2b313a)
 ![Platform](https://img.shields.io/badge/PLATFORM-WINDOWS%20X64-2563eb?style=for-the-badge&labelColor=2b313a)
