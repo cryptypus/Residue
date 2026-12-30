@@ -12,7 +12,7 @@ echo "==> Building frontend"
 (cd "$ROOT/app" && npm run build)
 
 echo "==> Building macOS Tauri app bundle"
-(cd "$ROOT/app" && npx tauri build --config src-tauri/tauri.macos.conf.json)
+(cd "$ROOT/app" && npx tauri build --config src-tauri/tauri.macos.conf.json -- --features real)
 
 echo "==> Copying macOS bundle outputs to dist/"
 BUNDLE_DIR="$ROOT/target/release/bundle"
