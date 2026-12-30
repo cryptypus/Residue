@@ -226,7 +226,9 @@ pub async fn turn_on_hyper_v(app: AppHandle) -> Answer<()> {
         if ONLY_TESTS || app.machines.look().hyper_v != Part::Off {
             return Err(io::Error::other("Hyper-V cannot be turned on here"));
         }
-        residue_platform::system::start_as_administrator(Some((HYPER_V, "yes"))).map_err(|_| io::Error::other("Windows did not allow it"))
+        residue_platform::system::start_as_administrator(Some((HYPER_V, "yes"))).map_err(|error| {
+            if cfg!(windows) { io::Error::other("Windows did not allow it") } else { error }
+        })
     })
     .await
 }

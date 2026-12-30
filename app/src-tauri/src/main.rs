@@ -569,7 +569,9 @@ async fn restart_as_administrator(app: AppHandle, what: Option<String>, path: Op
         Some("sandbox") => Some("--sandbox"),
         _ => None,
     };
-    system::start_as_administrator(option.zip(path.as_deref())).map_err(|_| "Windows did not allow it".to_owned())?;
+    system::start_as_administrator(option.zip(path.as_deref())).map_err(|error| {
+        if cfg!(windows) { "Windows did not allow it".to_owned() } else { error.to_string() }
+    })?;
     app.exit(0);
     Ok(())
 }

@@ -13,8 +13,34 @@ pub fn is_administrator() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
-pub fn start_as_administrator(_file: Option<(&str, &str)>) -> io::Result<()> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "Administrator relaunch is only implemented on Windows"))
+pub fn start_as_administrator(file: Option<(&str, &str)>) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let exe = std::env::current_exe()?;
+        let escape_sh = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+        let mut cmd = escape_sh(&exe.to_string_lossy());
+        if let Some((flag, path)) = file {
+            cmd.push(' ');
+            cmd.push_str(&escape_sh(flag));
+            cmd.push(' ');
+            cmd.push_str(&escape_sh(path));
+        }
+        // Launch detached so osascript returns immediately instead of blocking on the GUI.
+        let shell = format!("nohup {cmd} >/dev/null 2>&1 &");
+        let apple_escaped = shell.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("do shell script \"{apple_escaped}\" with administrator privileges");
+        let status = Command::new("/usr/bin/osascript").args(["-e", &script]).status()?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, "macOS did not allow restarting as administrator"))
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = file;
+        Err(io::Error::new(io::ErrorKind::Unsupported, "Administrator relaunch is only implemented on Windows and macOS"))
+    }
 }
 
 /// Reveals a file or folder in Finder on macOS.
