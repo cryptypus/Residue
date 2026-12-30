@@ -7,4 +7,8 @@ export type Sheet = {
 /**
  * In base64: five numbers of four bytes for each: its own number, x, y, width and height.
  */
-places: string, width: number, height: number, };
+places: string, width: number, height: number, 
+/**
+ * Which part this is, and how many there are.
+ */
+part: number, parts: number, };

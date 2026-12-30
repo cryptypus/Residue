@@ -301,10 +301,11 @@ export const demo: Api = {
     return place < 0 ? null : { row: begins[place]!, page: Math.floor(place / 100), function: order[place]!, address: functionsOf[order[place]!]!.address };
   },
   code_ties: async ({ function: own }) => ({ name: functionsOf[own]!.name, address: functionsOf[own]!.address, callers: [1, 7, 30].map(other => [other, functionsOf[other]!.address, functionsOf[other]!.name]), calls: [3, 12, 200, 310].map(other => [other, functionsOf[other]!.address, functionsOf[other]!.name]) }),
-  code_sheet: async ({ only }) => {
+  code_sheet: async ({ only, part, holding }) => {
     const places: number[] = []; let x = 0, y = 0, height = 0;
-    for (const own of shownOf(only)) { const last = drawnOf(own).blocks.at(-1)!, high = last[1] + last[2] + 16; if (y > 0 && y + high > 12_000) { x += 540; y = 0; } places.push(own, x, y, 476, high); height = Math.max(height, y + high); y += high + 64; }
-    return { places: btoa(String.fromCharCode(...new Uint8Array(Int32Array.from(places).buffer))), width: x + 476, height };
+    const all = shownOf(only), at = Math.min(part ?? Math.max(0, Math.floor(all.indexOf(holding ?? -1) / 400)), Math.ceil(all.length / 400) - 1);
+    for (const own of all.slice(at * 400, at * 400 + 400)) { const last = drawnOf(own).blocks.at(-1)!, high = last[1] + last[2] + 16; if (y > 0 && y + high > 12_000) { x += 540; y = 0; } places.push(own, x, y, 476, high); height = Math.max(height, y + high); y += high + 64; }
+    return { places: btoa(String.fromCharCode(...new Uint8Array(Int32Array.from(places).buffer))), width: x + 476, height, part: at, parts: Math.ceil(all.length / 400) };
   },
   code_drawn: async ({ functions }) => { await wait(20); return functions.map(drawnOf); },
   code_steps: async ({ blocks }) => { await wait(20); return blocks.map(([own, block]) => { const piece = piecesOf(own)[block]!; return stepsOf(piece.address, piece.steps); }); },

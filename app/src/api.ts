@@ -81,7 +81,7 @@ export interface Api {
   code_rows(args: At & { source: string; only: Only; start: number; count: number }): Promise<CodeRows>;
   code_find(args: At & { source: string; only: Only; text: string; after: number | null }): Promise<CodePlace | null>;
   code_ties(args: { source: string; function: number }): Promise<Ties | null>;
-  code_sheet(args: { source: string; only: Only }): Promise<Sheet>;
+  code_sheet(args: { source: string; only: Only; part: number | null; holding: number | null }): Promise<Sheet>;
   code_drawn(args: { source: string; functions: number[] }): Promise<Drawn[]>;
   code_steps(args: At & { source: string; blocks: [number, number][] }): Promise<Step[][]>;
   bytes(args: At & { from: number }): Promise<{ part: string; all: number }>;

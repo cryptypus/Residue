@@ -1,4 +1,4 @@
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import type { Shown } from './Code';
@@ -15,9 +15,11 @@ const HEAD = 20, ROW = 16, WIDE = 340, MOST_ROWS = 400, MOST_ZOOM = 2;
 const AT_ONCE = 300, MOST_DRAWN = 20_000, MOST_READ = 4000;
 const dashes: Record<Way, number[]> = { always: [], yes: [], no: [5, 4], case: [1, 3] };
 
-/** Every function with its pieces and the ways between them, on one sheet like a map. */
+/** Functions with their pieces and the ways between them, on one sheet like a map. Very many come in parts. */
 export function CodeGraph({ at, source, only, isOn, goal, went, chosen, here, onGo, onChoose, onOpen, onError }: Shown & { onOpen: (address: number) => void }) {
-  const [frames, setFrames] = useState<Frames | null>(null);
+  const [frames, setFrames] = useState<(Frames & { part: number; parts: number }) | null>(null);
+  /** Which part, or the one that a function is in. */
+  const [asking, setAsking] = useState<{ part: number | null; holding: number | null }>(() => ({ part: null, holding: chosen ?? goal?.place.function ?? null }));
   const [error, setError] = useState<string | null>(null);
   const [percent, setPercent] = useState(0);
   const [ties, setTies] = useState<Ties | null>(null);
@@ -29,7 +31,7 @@ export function CodeGraph({ at, source, only, isOn, goal, went, chosen, here, on
   const plan = useCallback((): void => { if (!turn.current) turn.current = requestAnimationFrame(() => { turn.current = 0; draw.current(); }); }, []);
   useEffect(() => () => { cancelAnimationFrame(turn.current); turn.current = 0; clearTimeout(waiting.current); }, []);
 
-  useEffect(() => { let isOver = false; api.code_sheet({ source, only }).then(sheet => { if (!isOver) setFrames({ ...sheet, places: numbersOf(sheet.places) }); }, problem => { if (!isOver) setError(textOf(problem)); }); return () => { isOver = true; }; }, [source, only]);
+  useEffect(() => { let isOver = false; api.code_sheet({ source, only, ...asking }).then(sheet => { if (isOver) return; camera.current = { x: 0, y: 0, zoom: 0 }; setFrames({ ...sheet, places: numbersOf(sheet.places) }); }, problem => { if (!isOver) setError(textOf(problem)); }); return () => { isOver = true; }; }, [source, only, asking]);
   useEffect(() => { let isOver = false; setTies(null); if (chosen !== null) api.code_ties({ source, function: chosen }).then(found => { if (!isOver) setTies(found); }, () => { /* Then there are no lines. */ }); return () => { isOver = true; }; }, [source, chosen]);
   useEffect(plan, [plan, isOn, frames, chosen, ties]);
 
@@ -159,9 +161,10 @@ export function CodeGraph({ at, source, only, isOn, goal, went, chosen, here, on
   // It opens with everything in sight. Where the list was already, it does not go again.
   useEffect(() => {
     if (!frames || !goal || went.current === goal.turn) return;
-    went.current = goal.turn;
     const { function: own, address } = goal.place, frame = frameAt(frames, own);
-    if (!frame) return;
+    // It is in another part.
+    if (!frame) { if (asking.holding !== own) setAsking({ part: null, holding: own }); return; }
+    went.current = goal.turn;
     here.current = { row: goal.place.row, address };
     const move = (): void => { const block = drawn.current.get(own)?.blocks.filter(([, , , start]) => start <= address).sort((a, b) => b[3] - a[3])[0]; show(frame.x + (block ? block[0] + WIDE / 2 : frame.width / 2), frame.y + (block && block[3] !== drawn.current.get(own)!.blocks[0]![3] ? block[1] : 0)); };
     if (drawn.current.has(own)) move(); else void api.code_drawn({ source, functions: [own] }).then(([found]) => { if (found) drawn.current.set(own, found); move(); }, onError);
@@ -199,6 +202,7 @@ export function CodeGraph({ at, source, only, isOn, goal, went, chosen, here, on
         onPointerMove={event => { if (event.buttons === 0) event.currentTarget.style.cursor = hit(event.clientX, event.clientY)?.step?.target != null ? 'pointer' : ''; }}
         onDoubleClick={event => { const there = hit(event.clientX, event.clientY); if (there && there.step?.target == null) onOpen(there.address); }}><canvas ref={canvas} aria-hidden className="block size-full" /></div>
       {error ? <p role="alert" className="absolute px-(--pad) py-4 text-warn">{error}</p> : !frames && <p className="absolute px-(--pad) py-4 text-quiet">Drawing…</p>}
+      {frames && frames.parts > 1 && <div className="num absolute bottom-3 left-3 flex items-center rounded-lg border border-line bg-surface p-1 text-small"><IconButton icon={ChevronLeft} label="Previous part" disabled={frames.part === 0} onClick={() => setAsking({ part: frames.part - 1, holding: null })} className="disabled:opacity-40" /><span role="status">{(frames.part + 1).toLocaleString()} of {frames.parts.toLocaleString()}</span><IconButton icon={ChevronRight} label="Next part" disabled={frames.part + 1 >= frames.parts} onClick={() => setAsking({ part: frames.part + 1, holding: null })} className="disabled:opacity-40" /></div>}
       <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-lg border border-line bg-surface p-1 text-small">
         {(['yes', 'no', 'case'] as const).map(way => <span key={way} className="hidden items-center gap-1.5 px-1.5 @xl:flex"><svg aria-hidden width="22" height="8"><line x1="0" y1="4" x2="22" y2="4" stroke="var(--text)" strokeWidth="1.5" strokeDasharray={dashes[way].join(' ')} /></svg>{{ yes: 'Yes', no: 'No', case: 'Case' }[way]}</span>)}
         <IconButton icon={Minus} label="Smaller" onClick={() => zoomTo(camera.current.zoom / 1.5)} /><span role="status" className="num w-10 text-center text-quiet">{percent}%</span><IconButton icon={Plus} label="Larger" onClick={() => zoomTo(camera.current.zoom * 1.5)} /><IconButton icon={Maximize2} label="Show all" onClick={fit} />

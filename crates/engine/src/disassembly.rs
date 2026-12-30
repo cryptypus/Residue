@@ -16,6 +16,8 @@ const MOST_ROWS: u32 = 5000;
 /// Of one piece in the drawing. The list has all of them.
 const MOST_DRAWN: u32 = 400;
 const MOST_LINKS: usize = 500;
+/// Pieces in one drawing. More of them are other parts. Only a function that has more on its own is drawn whole.
+const MOST_PIECES: usize = 2500;
 /// Around the pieces of a function, and above them for its name.
 const EDGE: i32 = 16;
 const TITLE: i32 = 40;
@@ -86,6 +88,9 @@ pub struct Sheet {
     pub places: String,
     pub width: i32,
     pub height: i32,
+    /// Which part this is, and how many there are.
+    pub part: u32,
+    pub parts: u32,
 }
 
 /// What is drawn of a function, from its top left corner.
@@ -108,7 +113,8 @@ pub struct Program {
     rows: Vec<u64>,
     /// The other way around than the calls in the outline.
     callers: OnceLock<Vec<Vec<u32>>>,
-    flows: OnceLock<Vec<Flow>>,
+    /// Of each function, once it is looked at.
+    flows: Vec<OnceLock<Flow>>,
 }
 
 struct Shown {
@@ -128,7 +134,7 @@ impl Program {
         if !outline.is_sound(functions.len()) || !functions.is_sorted_by_key(|function| function.address) {
             return Err(io::Error::other("It could not be read"));
         }
-        let mut all = Self { rows: vec![0], functions, outline, callers: OnceLock::new(), flows: OnceLock::new() };
+        let mut all = Self { rows: vec![0], flows: functions.iter().map(|_| OnceLock::new()).collect(), functions, outline, callers: OnceLock::new() };
         for function in 0..all.functions.len() {
             all.rows.push(all.rows[function] + all.rows_of(function));
         }
@@ -274,21 +280,39 @@ impl Program {
         Some(Ties { name: own.name.clone(), address: own.address, callers: named(&callers[function as usize]), calls: named(self.outline.calls(function as usize)) })
     }
 
-    fn flows(&self) -> &[Flow] {
-        self.flows.get_or_init(|| (0..self.functions.len()).into_par_iter().map(|function| {
+    fn flow(&self, function: u32) -> &Flow {
+        let function = function as usize;
+        self.flows[function].get_or_init(|| {
             let pieces = self.outline.pieces(function);
             let first = pieces.clone().position(|piece| self.outline.start(piece) == self.functions[function].address).unwrap_or(0);
             let heights: Vec<i32> = pieces.clone().map(|piece| high(self.outline.steps(piece))).collect();
             let ways: Vec<Vec<usize>> = pieces.map(|piece| self.outline.ways(piece).map(|(_, to)| to).collect()).collect();
             flow::lay(first, &heights, &ways)
-        }).collect())
+        })
     }
 
-    /// All functions next to each other, about as wide as a window. Similar widths share a column, so that little stays empty.
-    pub fn sheet(&self, only: &Only) -> Sheet {
-        let flows = self.flows();
-        let size = |function: u32| { let flow = &flows[function as usize]; (flow.width.max(flow::WIDE) + 2 * EDGE, flow.height + TITLE + EDGE) };
-        let mut functions = self.shown(only).functions;
+    /// Functions next to each other, about as wide as a window. Similar widths share a column, so that little stays empty.
+    /// It is this part, or else the one with the function `holding`, or the first.
+    pub fn sheet(&self, only: &Only, part: Option<u32>, holding: Option<u32>) -> Sheet {
+        let functions = self.shown(only).functions;
+        let mut parts: Vec<(usize, usize)> = vec![(0, 0)];
+        let mut pieces = 0;
+        for (place, function) in functions.iter().enumerate() {
+            let own = self.outline.pieces(*function as usize).len();
+            if pieces > 0 && pieces + own > MOST_PIECES {
+                parts.push((place, place));
+                pieces = 0;
+            }
+            pieces += own;
+            if let Some(last) = parts.last_mut() {
+                last.1 = place + 1;
+            }
+        }
+        let held = || { let place = functions.binary_search(&holding?).ok()?; parts.iter().position(|(_, end)| place < *end) };
+        let part = part.map(|part| part as usize).or_else(held).unwrap_or(0).min(parts.len() - 1);
+        let mut functions = functions[parts[part].0..parts[part].1].to_vec();
+        functions.par_iter().for_each(|function| { self.flow(*function); });
+        let size = |function: u32| { let flow = self.flow(function); (flow.width.max(flow::WIDE) + 2 * EDGE, flow.height + TITLE + EDGE) };
         functions.sort_by_key(|function| { let (width, height) = size(*function); (std::cmp::Reverse(width), std::cmp::Reverse(height), *function) });
         let area: f64 = functions.iter().map(|function| { let (width, height) = size(*function); f64::from(width + GAP) * f64::from(height + GAP) }).sum();
         let tallest = functions.iter().map(|function| size(*function).1).max().unwrap_or(0).max((area / 1.7).sqrt() as i32);
@@ -304,13 +328,12 @@ impl Program {
             height = height.max(y + high);
             y += high + GAP;
         }
-        Sheet { places: STANDARD.encode(places), width: x + wide, height }
+        Sheet { places: STANDARD.encode(places), width: x + wide, height, part: part as u32, parts: parts.len() as u32 }
     }
 
     pub fn drawn(&self, functions: &[u32]) -> Vec<Drawn> {
-        let flows = self.flows();
         functions.iter().filter_map(|function| {
-            let (own, flow) = (self.functions.get(*function as usize)?, &flows[*function as usize]);
+            let (own, flow) = (self.functions.get(*function as usize)?, self.flow(*function));
             let pieces = self.outline.pieces(*function as usize);
             let ways = pieces.clone().enumerate().flat_map(|(from, piece)| self.outline.ways(piece).map(move |(way, to)| (from as u32, to as u32, way)));
             Some(Drawn {

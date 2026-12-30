@@ -76,11 +76,24 @@ fn all_code_is_one_list() {
 fn all_code_is_one_drawing() {
     let program = Program::new(Reader::new().unwrap().functions(Path::new(CURL), &[]).unwrap()).unwrap();
     let begun = Instant::now();
-    let sheet = program.sheet(&Only::default());
-    println!("{} functions on {} x {} in {:?}", program.functions.len(), sheet.width, sheet.height, begun.elapsed());
+    let all = Only::default();
+    // Never too much at once, and everything is in one of the parts.
+    let first = program.sheet(&all, None, None);
+    assert!(first.part == 0 && first.parts > 3);
+    let mut seen = Vec::new();
+    for part in 0..first.parts {
+        let own: Vec<u32> = STANDARD.decode(program.sheet(&all, Some(part), None).places).unwrap().as_chunks::<20>().0.iter().map(|one| u32::from_le_bytes([one[0], one[1], one[2], one[3]])).collect();
+        assert!(own.iter().map(|function| program.functions[*function as usize].blocks).sum::<u32>() <= 2500);
+        seen.extend(own);
+    }
+    seen.sort_unstable();
+    assert!(seen.iter().copied().eq(0..program.functions.len() as u32));
+    let entry = program.functions.iter().position(|function| function.name == "entry").unwrap() as u32;
+    let sheet = program.sheet(&all, None, Some(entry));
+    println!("part {} of {} on {} x {} in {:?}", sheet.part + 1, sheet.parts, sheet.width, sheet.height, begun.elapsed());
     let bytes = STANDARD.decode(&sheet.places).unwrap();
     let mut places: Vec<[i32; 5]> = bytes.as_chunks::<20>().0.iter().map(|one| std::array::from_fn(|place| i32::from_le_bytes(one[place * 4..place * 4 + 4].try_into().unwrap()))).collect();
-    assert_eq!(places.len(), program.functions.len());
+    assert!(places.iter().any(|[function, ..]| *function as u32 == entry));
     assert!(places.iter().all(|[_, x, y, width, height]| *x >= 0 && *y >= 0 && x + width <= sheet.width && y + height <= sheet.height));
     places.sort_unstable_by_key(|[_, x, y, ..]| (*x, *y));
     assert!(places.windows(2).all(|pair| pair[0][1] != pair[1][1] || pair[0][2] + pair[0][4] < pair[1][2]), "nothing lies on something else");

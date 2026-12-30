@@ -166,10 +166,10 @@ pub async fn code_ties(app: AppHandle, source: String, function: u32) -> Answer<
     with_code(app, source, move |_, program| Ok(program.ties(function))).await
 }
 
-/// Where every function is drawn.
+/// Where functions are drawn, as many as fit into one part.
 #[tauri::command]
-pub async fn code_sheet(app: AppHandle, source: String, only: Only) -> Answer<Sheet> {
-    with_code(app, source, move |_, program| Ok(program.sheet(&only))).await
+pub async fn code_sheet(app: AppHandle, source: String, only: Only, part: Option<u32>, holding: Option<u32>) -> Answer<Sheet> {
+    with_code(app, source, move |_, program| Ok(program.sheet(&only, part, holding))).await
 }
 
 #[tauri::command]

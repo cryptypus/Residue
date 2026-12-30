@@ -26,7 +26,7 @@ Residue creates and manages a dedicated Hyper-V virtual machine with its own vir
 3. Use the view list on the left to inspect:
    - **About:** file type, size, hashes (SHA-256), digital signature status.
    - **Extracted:** automatically detected wallets, servers, Tor addresses, bot tokens, email addresses, and ransom notes.
-   - **Disassembly & Compare:** all code on one page with a mini map, or all of it as one **Graph** (wheel zooms, drag moves, double-click opens the list). Click a call or jump to follow it. **Functions** shows only the ones you tick, **Pages** shows 100 at a time. Function similarity comparison against another binary.
+   - **Disassembly & Compare:** all code on one page with a mini map, or as a **Graph** of up to 2,500 boxes at once (arrows show the next part, wheel zooms, drag moves, double-click opens the list). Click a call or jump to follow it. **Functions** shows only the ones you tick, **Pages** shows 100 at a time. Function similarity comparison against another binary.
    - **Sections / Imports / Exports / Resources / Strings / Bytes:** PE structure, all bytes on one page with a mini map to scroll, hex search (`4d 5a` or `0x100`), and extracted URLs, IPs, registry keys, and paths.
    - **Contains:** click any nested archive, installer, script, macro, PDF, .NET, Java, Python, or Electron file to open it in its own tab.
 4. Every table supports instant search, column filters, inline charts, column resizing, copy, and export without row limits.
