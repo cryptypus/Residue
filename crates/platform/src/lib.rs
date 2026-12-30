@@ -1,23 +1,97 @@
-//! The only crate that talks to Windows.
+//! The only crate that talks to the operating system.
 
+#[cfg(windows)]
 pub mod about;
+#[cfg(windows)]
 pub mod cage;
+#[cfg(windows)]
 pub mod console;
+#[cfg(windows)]
 pub mod desktop;
+#[cfg(windows)]
 pub mod files;
+#[cfg(windows)]
 mod handle;
+#[cfg(windows)]
 pub mod icon;
+#[cfg(windows)]
 pub mod line;
+#[cfg(windows)]
 pub mod memory;
+#[cfg(windows)]
 pub mod notify;
+#[cfg(windows)]
 pub mod probe;
+#[cfg(windows)]
 pub mod processes;
+#[cfg(windows)]
 pub mod registry;
+#[cfg(windows)]
 pub mod services;
+#[cfg(windows)]
 pub mod signature;
+#[cfg(windows)]
 pub mod system;
+#[cfg(windows)]
 pub mod tasks;
+#[cfg(windows)]
 pub mod trace;
+#[cfg(windows)]
+pub mod tunnel;
+
+#[cfg(not(windows))]
+#[path = "unix/about.rs"]
+pub mod about;
+#[cfg(not(windows))]
+#[path = "unix/cage.rs"]
+pub mod cage;
+#[cfg(not(windows))]
+#[path = "unix/console.rs"]
+pub mod console;
+#[cfg(not(windows))]
+#[path = "unix/desktop.rs"]
+pub mod desktop;
+#[cfg(not(windows))]
+#[path = "unix/files.rs"]
+pub mod files;
+#[cfg(not(windows))]
+#[path = "unix/icon.rs"]
+pub mod icon;
+#[cfg(not(windows))]
+#[path = "unix/line.rs"]
+pub mod line;
+#[cfg(not(windows))]
+#[path = "unix/memory.rs"]
+pub mod memory;
+#[cfg(not(windows))]
+#[path = "unix/notify.rs"]
+pub mod notify;
+#[cfg(not(windows))]
+#[path = "unix/probe.rs"]
+pub mod probe;
+#[cfg(not(windows))]
+#[path = "unix/processes.rs"]
+pub mod processes;
+#[cfg(not(windows))]
+#[path = "unix/registry.rs"]
+pub mod registry;
+#[cfg(not(windows))]
+#[path = "unix/services.rs"]
+pub mod services;
+#[cfg(not(windows))]
+#[path = "unix/signature.rs"]
+pub mod signature;
+#[cfg(not(windows))]
+#[path = "unix/system.rs"]
+pub mod system;
+#[cfg(not(windows))]
+#[path = "unix/tasks.rs"]
+pub mod tasks;
+#[cfg(not(windows))]
+#[path = "unix/trace.rs"]
+pub mod trace;
+#[cfg(not(windows))]
+#[path = "unix/tunnel.rs"]
 pub mod tunnel;
 
 use std::sync::atomic::{AtomicUsize, Ordering};

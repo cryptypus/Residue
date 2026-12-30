@@ -11,7 +11,10 @@ residue-wire.workspace = true
 rayon = "1"
 serde.workspace = true
 
-[dependencies.windows]
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog",
