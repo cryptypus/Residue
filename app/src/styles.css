@@ -1,0 +1,181 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/index.css';
+@import '@fontsource-variable/geist-mono/index.css';
+
+/* Views stand beside what they show if there is room and the person wants it. */
+@custom-variant side { @media (min-width: 64rem) { :root[data-views='side'] & { @slot; } } }
+
+/* Only these colours exist. */
+@theme inline {
+  --color-*: initial;
+  --color-under: var(--under);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-text: var(--text);
+  --color-quiet: var(--quiet);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-warn: var(--warn);
+  --color-hover: var(--hover);
+  --color-chosen: var(--chosen);
+  --font-*: initial;
+  --font-sans: 'Geist Variable', 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono Variable', Consolas, monospace;
+  --text-*: initial;
+  --text-big: 1.75rem;
+  --text-big--line-height: 2.125rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  --text-xs: 0.75rem;
+  --text-small: 0.8125rem;
+  --text-small--line-height: 1.125rem;
+}
+
+:root, [data-theme='graphite'] {
+  color-scheme: dark;
+  --under: #1d1e20; --bg: #27282b; --surface: #303134; --line: #47484d; --edge: #95979d;
+  --text: #ffffff; --quiet: #c4c6cb; --accent: #ffffff; --on-accent: #222326; --warn: #f6c659;
+}
+[data-theme='midnight'] {
+  color-scheme: dark;
+  --under: #050506; --bg: #0e0e10; --surface: #17171a; --line: #2f2f34; --edge: #7f7f87;
+  --text: #ececef; --quiet: #adadb5; --accent: #ececef; --on-accent: #17171a; --warn: #f0bf55;
+}
+[data-theme='slate'] {
+  color-scheme: dark;
+  --under: #171c23; --bg: #1f262e; --surface: #29313b; --line: #414c59; --edge: #8f9cab;
+  --text: #f3f6fa; --quiet: #b9c4d1; --accent: #f3f6fa; --on-accent: #1f262e; --warn: #f6c659;
+}
+[data-theme='light'] {
+  color-scheme: light;
+  --under: #d0d1d5; --bg: #dfe0e3; --surface: #ececee; --line: #c6c7cc; --edge: #74767d;
+  --text: #1f2023; --quiet: #4d4f56; --accent: #2b2c30; --on-accent: #ffffff; --warn: #754700;
+}
+[data-theme='paper'] {
+  color-scheme: light;
+  --under: #dcd5c7; --bg: #e8e2d6; --surface: #f5f1e8; --line: #d2cabb; --edge: #7c7464;
+  --text: #2a2620; --quiet: #575045; --accent: #3a342b; --on-accent: #ffffff; --warn: #744500;
+}
+[data-accent='blue'] { --accent: #9cc2ff; --on-accent: #1b1c1f; }
+[data-accent='green'] { --accent: #8fdcab; --on-accent: #1b1c1f; }
+[data-accent='violet'] { --accent: #c9b5ff; --on-accent: #1b1c1f; }
+[data-accent='rose'] { --accent: #ffadbd; --on-accent: #1b1c1f; }
+:is([data-theme='light'], [data-theme='paper']) { &[data-accent='blue'] { --accent: #1b4f9f; --on-accent: #ffffff; } &[data-accent='green'] { --accent: #1b6239; --on-accent: #ffffff; } &[data-accent='violet'] { --accent: #5a3cae; --on-accent: #ffffff; } &[data-accent='rose'] { --accent: #9c2444; --on-accent: #ffffff; } }
+:root, .swatch { --hover: color-mix(in srgb, var(--text) 8%, transparent); --chosen: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+
+/* How much room there is. */
+:root { --pad: 1.5rem; --head: 1rem; --tool: 0.75rem; --row: 2.25rem; --entry: 3.5rem; }
+:root[data-rows='compact'] { --pad: 1rem; --head: 0.5rem; --tool: 0.375rem; --row: 1.75rem; --entry: 2.75rem; }
+:root[data-rows='roomy'] { --pad: 2rem; --head: 1.25rem; --tool: 1rem; --row: 2.75rem; --entry: 4rem; }
+:root[data-size='small'] { font-size: 14.5px; }
+:root[data-size='large'] { font-size: 18px; }
+
+/* What the person can move. */
+.list { width: min(var(--wide, 15rem), calc(100vw - 10rem)); }
+.details { width: var(--details, 20rem); max-width: calc(100% - 6rem); }
+@media (min-width: 64rem) {
+  :root[data-views='side'] .views-rail { width: min(var(--views, 11rem), calc(100% - 12rem)); }
+}
+@container (min-width: 36rem) {
+  .code-pane { width: min(var(--code, 36rem), calc(100% - 10rem)); }
+}
+.split { display: flex; flex-direction: column; }
+@media (min-width: 64rem) { :root[data-views='side'] .split { flex-direction: row; } }
+:root[data-details='bottom'] {
+  .beside:has(> .details) { flex-direction: column; }
+  .details { width: auto; max-width: none; height: var(--details-h, 16rem); max-height: calc(100% - 5rem); border-left: 0; border-top: 1px solid var(--line); }
+  .details > .grip-v { display: none; }
+  .details > .grip-h { display: block; }
+}
+.grip::after { content: ''; position: absolute; inset: 0; }
+.grip[aria-orientation='vertical']::after { left: -3px; right: -3px; }
+.grip[aria-orientation='horizontal']::after { top: -3px; bottom: -3px; }
+.card { background: var(--bg); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem 1.25rem; transition: border-color 140ms, background-color 140ms; }
+button.card:hover { border-color: var(--edge); }
+.keycap { display: inline-flex; align-items: center; border-radius: 0.25rem; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, transparent); padding: 0.0625rem 0.375rem; font-family: var(--font-sans); font-size: var(--text-xs); line-height: 1rem; color: var(--quiet); }
+
+/* Every panel on its own, with the window showing between them. */
+:root[data-panels='apart'] {
+  body { background: var(--under); }
+  .frame { gap: 0.5rem; padding: 0 0.5rem 0.5rem; border-top: 0; }
+  .menu { border: 0; padding: 0; }
+  main { background: transparent; }
+  .tabs { background: transparent; border: 0; padding-bottom: 0.5rem; }
+  .tabs ul { gap: 0.25rem; }
+  .tabs li { border: 0; border-radius: 0.625rem; height: 2.25rem; }
+  .tabs li.on { background: var(--surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent); }
+  .list, .tab:not(:has(.split)), .tab .split > .panel, .tab:has(.split) .panel { background: var(--surface); border: 0; border-radius: 0.75rem; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 55%, transparent); }
+  .list, .tab:not(:has(.split)), .split > .panel { overflow: hidden; }
+  .split > .panel[role='radiogroup'], .split > .panel[role='region'] { overflow: auto; }
+  .tab:has(.split) > div, .tab:has(.split) .split, .tab:has(.split) div:has(> .split) { gap: 0.5rem; }
+}
+@media (forced-colors: active) {
+  :root:root:root, .swatch.swatch.swatch {
+    --under: Canvas; --bg: Canvas; --surface: Canvas; --line: CanvasText; --edge: CanvasText; --text: CanvasText; --quiet: CanvasText;
+    --accent: Highlight; --on-accent: HighlightText; --warn: CanvasText; --hover: Canvas; --chosen: Canvas;
+  }
+  [aria-current='true'], [aria-current='page'], [aria-pressed='true'], [aria-checked='true'][role='radio'] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
+
+@layer base {
+  body { margin: 0; background: var(--bg); color: var(--text); font: 0.875rem/1.25rem var(--font-sans); user-select: none; cursor: default; overflow: hidden; }
+  #root { height: 100vh; }
+  button, input, kbd { font: inherit; color: inherit; cursor: default; }
+  input[type='text'], .copy { user-select: text; cursor: text; }
+  /* Our own tick, in the colours of the theme. It is drawn from left to right. */
+  input[type='checkbox'] {
+    appearance: none; position: relative; flex-shrink: 0; width: 1.25rem; height: 1.25rem; margin: 0; border-radius: 0.375rem; background: color-mix(in srgb, var(--text) 5%, transparent); box-shadow: inset 0 0 0 1.5px var(--edge); transition: background-color 140ms, box-shadow 140ms, transform 140ms;
+    &::before { content: ''; position: absolute; inset: 0; background: var(--on-accent); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 10.4l3.1 3.1 6-6.9'/%3E%3C/svg%3E") center / 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path 90ms ease-in; forced-color-adjust: none; }
+    &:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--text), 0 0 0 4px var(--hover); }
+    &:active:not(:disabled) { transform: scale(0.9); }
+    &:is(:checked, :indeterminate) { background: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); forced-color-adjust: none; }
+    &:is(:checked, :indeterminate):hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 20%, transparent); }
+    &:is(:checked, :indeterminate)::before { clip-path: inset(0); transition: clip-path 200ms 50ms cubic-bezier(0.3, 0, 0.2, 1); }
+    &:indeterminate::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 10h8'/%3E%3C/svg%3E"); }
+    &:disabled { opacity: 0.45; }
+    /* Shadows are not drawn there. */
+    @media (forced-colors: active) { border: 1.5px solid CanvasText; &::before { inset: -1.5px; } }
+  }
+  h1, h2 { letter-spacing: -0.015em; }
+  [hidden] { display: none !important; }
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .inside:focus-visible { outline-offset: -2px; }
+}
+/* What a low window has no room for. */
+@media (max-height: 560px) { .tight { display: none !important; } }
+.num { font-variant-numeric: tabular-nums; }
+.row { content-visibility: auto; contain-intrinsic-height: 2.25rem; }
+.tall { content-visibility: auto; contain-intrinsic-height: 3.5rem; }
+@keyframes arrive { from { opacity: 0; } }
+.arrive { animation: arrive 150ms ease-out; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+.sweep { animation: sweep 1.4s ease-in-out infinite; }
+/* The icon draws itself, and looks around while something loads. */
+@keyframes grow { from { transform: scale(0.6); opacity: 0; } }
+@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes pop { from { transform: scale(0); opacity: 0; } 70% { transform: scale(1.35); } }
+@keyframes search { 0%, 100% { transform: none; } 25% { transform: translate(3px, -2px); } 50% { transform: translate(1px, 3px); } 75% { transform: translate(-3px, 1px); } }
+@keyframes leave { to { transform: translateY(-10px) scale(0.2); opacity: 0; } }
+@keyframes rise { from { transform: translateY(0.75rem); opacity: 0; } }
+@keyframes step { from { transform: translateX(var(--way)); opacity: 0; } }
+.mark { overflow: visible; }
+.mark .tile { transform-box: fill-box; transform-origin: center; animation: grow 450ms cubic-bezier(0.2, 1.3, 0.4, 1) both; }
+.mark .ring { stroke-dasharray: 1; animation: trace 550ms 250ms ease-in-out both; }
+.mark .grip-line { stroke-dasharray: 1; animation: trace 220ms 750ms ease-out both; }
+.mark .bit { transform-box: fill-box; transform-origin: center; animation: pop 320ms calc(950ms + var(--turn) * 110ms) ease-out both; }
+.mark.clean .bit { animation: pop 320ms calc(700ms + var(--turn) * 80ms) ease-out backwards, leave 450ms calc(1400ms + var(--turn) * 160ms) ease-in forwards; }
+.mark .lens { animation: search 2.4s 1.3s ease-in-out infinite; }
+.rise { animation: rise 450ms var(--wait, 0s) ease-out both; }
+.step { animation: step 320ms cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+/* Only words and pictures of the choices while the app introduces itself. Buttons that are nothing but an icon keep it. */
+.quietly .lucide:not(:only-child) { display: none; }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } .mark.clean .bit { opacity: 0; } }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--edge) 55%, transparent); border: 4px solid var(--surface); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--edge); }

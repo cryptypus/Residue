@@ -1,0 +1,20 @@
+[package]
+name = "residue-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "residue"
+path = "src/main.rs"
+
+[features]
+real = ["residue-engine/real"]
+
+[dependencies]
+residue-core.workspace = true
+residue-engine.workspace = true
+
+[lints]
+workspace = true

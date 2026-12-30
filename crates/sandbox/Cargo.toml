@@ -1,0 +1,25 @@
+[package]
+name = "residue-sandbox"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-5 = "0.11"
+memchr = "2"
+postcard = { version = "1.2.0", features = ["use-std"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+png = "0.18"
+residue-analyze.workspace = true
+residue-core.workspace = true
+residue-engine.workspace = true
+residue-platform.workspace = true
+rustls = { version = "0.23.49", default-features = false, features = ["std", "tls12", "ring", "logging"] }
+serde.workspace = true
+serde_json.workspace = true
+smoltcp = { version = "0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+ts-rs.workspace = true
+
+[lints]
+workspace = true

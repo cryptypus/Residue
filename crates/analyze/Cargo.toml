@@ -1,0 +1,42 @@
+[package]
+name = "residue-analyze"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Looks into files of every type without running them. Every file is treated as hostile."
+
+[dependencies]
+memchr = "2"
+rayon = "1"
+serde.workspace = true
+ts-rs.workspace = true
+sha2.workspace = true
+sha1 = "0.11"
+md-5 = "0.11"
+regex = "1"
+object = { version = "0.38", default-features = false, features = ["read_core", "pe", "std", "unaligned"] }
+iced-x86 = { version = "1.22", default-features = false, features = ["std", "decoder", "intel", "instr_info"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2", "deflate64", "bzip2", "lzma", "xz", "ppmd", "aes-crypto"] }
+flate2 = "1"
+bzip2 = "0.6"
+lzma-rust2 = "0.27"
+ruzstd = "0.9"
+tar = { version = "0.4", default-features = false }
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["aes256", "bzip2", "deflate", "ppmd"] }
+rars = { version = "0.13", default-features = false, features = ["encryption"] }
+lzxd = "0.2"
+nsis = "0.6"
+innospect = "0.3"
+base64 = "0.22"
+serde_json.workspace = true
+cfb = "0.11"
+msi = "0.9"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+chunks_exact_to_as_chunks = "allow"
+type_complexity = "allow"

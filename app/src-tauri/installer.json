@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "../../target/release/residue-worker.exe": "residue-worker.exe", "../../target/release/residue-guest.exe": "residue-guest.exe", "../../target/probe/release/residue_probe.dll": "residue-probe64.dll", "../../target/probe/i686-pc-windows-msvc/release/residue_probe.dll": "residue-probe32.dll", "../../vendor/wintun/wintun.dll": "wintun.dll", "../../vendor/wintun/LICENSE.txt": "wintun-license.txt" }
+  }
+}

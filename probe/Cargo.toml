@@ -1,0 +1,31 @@
+# The library that goes into watched apps. It is built on its own: it has no standard library, never panics, and needs
+# nothing but ntdll, so that it can be the first thing an app loads.
+[workspace]
+
+[package]
+name = "residue-probe"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+residue-wire = { path = "../crates/wire" }
+
+[profile.dev]
+panic = "abort"
+opt-level = 2
+overflow-checks = false
+debug-assertions = false
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true

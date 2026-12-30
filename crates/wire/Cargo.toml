@@ -1,0 +1,11 @@
+[package]
+name = "residue-wire"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+chunks_exact_to_as_chunks = "allow"
+type_complexity = "allow"

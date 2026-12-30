@@ -1,0 +1,924 @@
+# Residue's own findings. The same format as Sigma, with the words of the timeline:
+# action, kind, target, note, value (key and name), data, size, ok, process, line, parent, other, made, address, port.
+# count: how many different targets it takes.
+title: Added itself to startup
+id: startup-run
+level: medium
+tags: [attack.t1547.001, persistence]
+logsource: {product: residue}
+detection:
+  key:
+    action: setValue
+    value|contains:
+      - '\Microsoft\Windows\CurrentVersion\Run\'
+      - '\Microsoft\Windows\CurrentVersion\RunOnce\'
+      - '\Microsoft\Windows\CurrentVersion\RunOnceEx\'
+      - '\Microsoft\Windows\CurrentVersion\RunServices\'
+      - '\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run\'
+      - '\Microsoft\Windows NT\CurrentVersion\Windows\Load'
+      - '\Microsoft\Windows NT\CurrentVersion\Windows\Run'
+  condition: key
+---
+title: Put something into a startup folder
+id: startup-folder
+level: medium
+tags: [attack.t1547.001, persistence]
+logsource: {product: residue}
+detection:
+  file:
+    action: [createdFile, renamedFile, linkedFile]
+    target|contains: '\Start Menu\Programs\Startup\'
+  filter:
+    target|endswith: '\desktop.ini'
+  condition: file and not filter
+---
+title: Changed how Windows signs in
+id: startup-winlogon
+level: high
+tags: [attack.t1547.004, persistence]
+logsource: {product: residue}
+detection:
+  key:
+    action: setValue
+    value|contains:
+      - '\CurrentVersion\Winlogon\Shell'
+      - '\CurrentVersion\Winlogon\Userinit'
+      - '\CurrentVersion\Winlogon\Notify\'
+      - '\CurrentVersion\Winlogon\Taskman'
+      - '\Control\Session Manager\BootExecute'
+      - '\Environment\UserInitMprLogonScript'
+  condition: key
+---
+title: Runs at the first sign-in of every user
+id: startup-active-setup
+level: medium
+tags: [attack.t1547.014, persistence]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, value|contains: '\Active Setup\Installed Components\', value|endswith: '\StubPath'}
+  condition: key
+---
+title: Made a scheduled task
+id: startup-task
+level: medium
+tags: [attack.t1053.005, persistence]
+logsource: {product: residue}
+detection:
+  task: {action: [createdTask, changedTask]}
+  tool:
+    action: startedProcess
+    target|endswith: '\schtasks.exe'
+    note|contains: ['/create', '/change']
+  file:
+    action: [createdFile, wroteFile]
+    target|contains: ':\Windows\System32\Tasks\'
+  condition: task or tool or file
+---
+title: Made a service
+id: startup-service
+level: medium
+tags: [attack.t1543.003, persistence]
+logsource: {product: residue}
+detection:
+  call: {action: createdService}
+  tool:
+    action: startedProcess
+    target|endswith: '\sc.exe'
+    note|contains: ' create '
+  key:
+    action: setValue
+    value|contains: '\Services\'
+    note: ImagePath
+  condition: call or tool or key
+---
+title: Changed a service
+id: service-changed
+level: low
+tags: [attack.t1543.003]
+logsource: {product: residue}
+detection:
+  call: {action: changedService}
+  condition: call
+---
+title: Stopped or removed a service
+id: service-stopped
+level: low
+tags: [attack.t1489]
+logsource: {product: residue}
+detection:
+  delete: {action: deletedService}
+  stop: {action: controlledService, note: stop}
+  condition: delete or stop
+---
+title: Loads a DLL into every program with a window
+id: startup-appinit
+level: high
+tags: [attack.t1546.010, persistence]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, note: [AppInit_DLLs, LoadAppInit_DLLs]}
+  condition: key
+---
+title: Runs instead of another program
+id: startup-ifeo
+level: high
+tags: [attack.t1546.012, persistence]
+logsource: {product: residue}
+detection:
+  key:
+    action: setValue
+    target|contains: ['\Image File Execution Options\', '\SilentProcessExit\']
+    note: [Debugger, GlobalFlag, MonitorProcess, VerifierDlls]
+  condition: key
+---
+title: Took over a COM class for this user
+id: startup-com
+level: medium
+tags: [attack.t1546.015, persistence]
+logsource: {product: residue}
+detection:
+  key:
+    action: setValue
+    target|contains: ['HKCU\Software\Classes\CLSID\', '_Classes\CLSID\']
+    target|endswith: ['\InprocServer32', '\LocalServer32', '\TreatAs']
+  condition: key
+---
+title: Waits for events with WMI
+id: startup-wmi
+level: high
+tags: [attack.t1546.003, persistence]
+logsource: {product: residue}
+detection:
+  asked: {action: askedWmi, target|contains: ['__EventFilter', 'CommandLineEventConsumer', 'ActiveScriptEventConsumer', '__FilterToConsumerBinding']}
+  condition: asked
+---
+title: Changed what opens a kind of file
+id: file-association
+level: low
+tags: [attack.t1546.001]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|contains: '\shell\', target|endswith: '\command'}
+  condition: key
+---
+title: Added a browser extension
+id: browser-extension
+level: medium
+tags: [attack.t1176]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, value|contains: ['\ExtensionInstallForcelist', '\Chrome\Extensions\', '\Edge\Extensions\', '\Mozilla\Extensions']}
+  host: {action: setValue, target|contains: '\NativeMessagingHosts\'}
+  condition: key or host
+---
+title: Read browser data
+id: read-browser
+level: high
+tags: [attack.t1555.003, attack.t1539, stealer]
+logsource: {product: residue}
+detection:
+  chromium:
+    action: [openedFile, readFile]
+    target|contains: '\User Data\'
+    target|endswith: ['\Login Data', '\Login Data For Account', '\Cookies', '\Web Data', '\Local State', '\History', '\Bookmarks']
+  firefox:
+    action: [openedFile, readFile]
+    target|contains: '\Profiles\'
+    target|endswith: ['\logins.json', '\key4.db', '\cookies.sqlite', '\places.sqlite', '\formhistory.sqlite']
+  filter_browser:
+    process|endswith: ['\chrome.exe', '\msedge.exe', '\msedgewebview2.exe', '\brave.exe', '\firefox.exe', '\opera.exe', '\vivaldi.exe', '\thorium.exe', '\zen.exe']
+  # Every app with a web view has a folder like this for itself.
+  filter_webview:
+    target|contains: '\EBWebView\'
+  condition: (chromium or firefox) and not 1 of filter_*
+---
+title: Looked for wallets
+id: read-wallets
+level: high
+tags: [attack.t1005, attack.t1552.001, stealer]
+logsource: {product: residue}
+detection:
+  file:
+    action: [openedFile, readFile]
+    target|contains: ['\Electrum\wallets', '\Exodus\exodus.wallet', '\Ethereum\keystore', '\Bitcoin\wallet', '\atomic\Local Storage', '\Coinomi\', '\Armory\', '\nkbihfbeogaeaoehlefnkodbefgpgknn', '\bfnaelmomeimhlpmgjnjophhpkkoljpa']
+  filter:
+    process|endswith: ['\chrome.exe', '\msedge.exe', '\brave.exe', '\firefox.exe', '\electrum.exe', '\Exodus.exe']
+  condition: file and not filter
+---
+title: Read keys and passwords of other apps
+id: read-credentials
+level: high
+tags: [attack.t1552.001, attack.t1552.004, stealer]
+logsource: {product: residue}
+detection:
+  file:
+    action: [openedFile, readFile]
+    target|contains: ['\.ssh\id_', '\.aws\credentials', '\.azure\', '\.kube\config', '\.docker\config.json', '\gcloud\credentials.db', '\FileZilla\recentservers.xml', '\FileZilla\sitemanager.xml', '\WinSCP.ini', '\discord\Local Storage\leveldb', '\Telegram Desktop\tdata', '\Microsoft\Credentials\', '\Microsoft\Vault\', '\.git-credentials', '\pgpass.conf']
+  key:
+    action: [openedKey, readValue]
+    target|contains: ['\SimonTatham\PuTTY\Sessions', '\Martin Prikryl\WinSCP 2\Sessions', '\OpenVPN-GUI\configs', '\RealVNC\', '\TightVNC\Server']
+  filter:
+    process|endswith: ['\ssh.exe', '\git.exe', '\aws.exe', '\kubectl.exe', '\docker.exe', '\filezilla.exe', '\winscp.exe', '\putty.exe', '\discord.exe', '\telegram.exe']
+  condition: (file or key) and not filter
+---
+title: Went for the passwords of Windows
+id: read-sam
+level: critical
+tags: [attack.t1003.002, attack.t1003.001, stealer]
+logsource: {product: residue}
+detection:
+  file:
+    action: [openedFile, readFile, createdFile]
+    target|endswith: ['\System32\config\SAM', '\System32\config\SECURITY', '\ntds.dit', '\lsass.dmp']
+  memory: {action: [readMemory, openedProcess], target|contains: 'lsass.exe', ok: true}
+  tool:
+    action: startedProcess
+    note|contains: ['save hklm\sam', 'save hklm\security', 'comsvcs.dll, MiniDump', 'comsvcs.dll,MiniDump', 'sekurlsa::']
+  condition: file or memory or tool
+---
+title: Wrote and ran a new program
+id: wrote-and-ran
+level: medium
+tags: [attack.t1105, attack.t1204.002]
+logsource: {product: residue}
+detection:
+  start: {action: startedProcess, made: true}
+  condition: start
+---
+title: Loaded a DLL that it wrote itself
+id: wrote-and-loaded
+level: low
+tags: [attack.t1129, attack.t1574.001]
+logsource: {product: residue}
+detection:
+  load: {action: loaded, made: true}
+  condition: load
+---
+title: Wrote programs
+id: wrote-programs
+level: info
+tags: [attack.t1105]
+logsource: {product: residue}
+detection:
+  file:
+    action: [createdFile, renamedFile]
+    target|endswith: ['.exe', '.dll', '.sys', '.scr', '.com', '.msi', '.ocx', '.cpl']
+  condition: file
+---
+title: Wrote scripts
+id: wrote-scripts
+level: low
+tags: [attack.t1059]
+logsource: {product: residue}
+detection:
+  file:
+    action: [createdFile, renamedFile]
+    target|endswith: ['.bat', '.cmd', '.ps1', '.vbs', '.vbe', '.js', '.jse', '.wsf', '.hta']
+  filter:
+    target|contains: ['\node_modules\', '\Cache\', '\EBWebView\', '\resources\', '__PSScriptPolicyTest_']
+  condition: file and not filter
+---
+title: Wrote into the Windows folder
+id: wrote-windows
+level: medium
+tags: [attack.t1036.005]
+logsource: {product: residue}
+detection:
+  file:
+    action: [createdFile, renamedFile]
+    target|contains: [':\Windows\System32\', ':\Windows\SysWOW64\']
+  filter:
+    target|contains: ['\System32\Tasks\', '\config\systemprofile\', '\LogFiles\', '\winevt\']
+  condition: file and not filter
+---
+title: Added a driver
+id: driver
+level: high
+tags: [attack.t1543.003, attack.t1014, driver]
+logsource: {product: residue}
+detection:
+  load: {action: loadedDriver}
+  file: {action: [createdFile, renamedFile], target|contains: '\System32\drivers\', target|endswith: '.sys'}
+  condition: load or file
+---
+title: A name that pretends to be something else
+id: false-name
+level: high
+tags: [attack.t1036.007]
+logsource: {product: residue}
+detection:
+  double:
+    action: [createdFile, renamedFile, startedProcess]
+    target|re: '(?i)\.(pdf|docx?|xlsx?|jpe?g|png|txt|mp4|zip)\s*\.(exe|scr|com|pif|bat|cmd|vbs|js|hta|lnk)$'
+  turned:
+    action: [createdFile, renamedFile, startedProcess]
+    target|re: '[\x{202e}\x{202d}\x{2066}\x{2067}]'
+  condition: double or turned
+---
+title: A program with the name of a part of Windows
+id: false-windows
+level: high
+tags: [attack.t1036.005]
+logsource: {product: residue}
+detection:
+  name:
+    action: [createdFile, startedProcess]
+    target|endswith: ['\svchost.exe', '\lsass.exe', '\csrss.exe', '\winlogon.exe', '\services.exe', '\explorer.exe', '\dllhost.exe', '\taskhostw.exe', '\smss.exe', '\spoolsv.exe', '\conhost.exe', '\RuntimeBroker.exe']
+  filter:
+    target|contains: ':\Windows\'
+  condition: name and not filter
+---
+title: Changed the memory of another program
+id: injection-memory
+level: high
+tags: [attack.t1055, injection]
+logsource: {product: residue}
+detection:
+  write: {action: [wroteMemory, changedMemory], ok: true}
+  condition: write
+---
+title: Ran code in another program
+id: injection-thread
+level: critical
+tags: [attack.t1055, injection]
+logsource: {product: residue}
+detection:
+  start: {action: [startedThreadThere, queuedCallThere], ok: true}
+  condition: start
+---
+title: Read the memory of another program
+id: read-memory
+level: medium
+tags: [attack.t1003]
+logsource: {product: residue}
+detection:
+  read: {action: readMemory, ok: true}
+  condition: read
+---
+title: Made memory runnable
+id: runnable-memory
+level: info
+tags: [attack.t1027.002, attack.t1620]
+logsource: {product: residue}
+detection:
+  made: {action: madeRunnable}
+  condition: made
+---
+title: Ran a program that is only in memory
+id: memory-program
+level: high
+tags: [attack.t1620, attack.t1027.002, packed]
+logsource: {product: residue}
+detection:
+  held: {action: heldProgram}
+  condition: held
+---
+title: Unpacked or changed its own code
+id: changed-code
+level: medium
+tags: [attack.t1027.002, packed]
+logsource: {product: residue}
+detection:
+  changed: {action: changedCode}
+  condition: changed
+---
+title: Has code that is in no file
+id: memory-code
+level: info
+tags: [attack.t1027.002]
+logsource: {product: residue}
+detection:
+  held: {action: heldCode}
+  condition: held
+---
+title: Watched keys or the mouse everywhere
+id: watched-input
+level: high
+tags: [attack.t1056.001, keylogger]
+logsource: {product: residue}
+detection:
+  hook: {action: watchedInput, note: everywhere, target|contains: [keyboard, mouse]}
+  condition: hook
+---
+title: Pressed keys or clicked by itself
+id: sent-input
+level: low
+logsource: {product: residue}
+detection:
+  sent: {action: sentInput}
+  condition: sent
+---
+title: Took pictures of the screen
+id: screen
+level: medium
+tags: [attack.t1113, spyware]
+logsource: {product: residue}
+detection:
+  # Small ones are parts of its own window.
+  read: {action: readScreen, target|re: '^\d{4,} × \d{3,}$'}
+  window: {action: readWindow}
+  condition: read or window
+---
+title: Read the clipboard
+id: clipboard-read
+level: low
+tags: [attack.t1115]
+logsource: {product: residue}
+detection:
+  read: {action: readClipboard}
+  condition: read
+---
+title: Decrypted what Windows protects for this user
+id: dpapi
+level: low
+tags: [attack.t1555]
+logsource: {product: residue}
+detection:
+  read: {action: unprotectedData}
+  condition: read
+---
+title: Connected to other computers
+id: connected
+level: info
+tags: [attack.t1071]
+logsource: {product: residue}
+detection:
+  out: {action: connected}
+  filter:
+    address|cidr: ['127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fe80::/10']
+  condition: out and not filter
+---
+title: Connected to an unusual port
+id: connected-port
+level: low
+tags: [attack.t1571]
+logsource: {product: residue}
+detection:
+  out: {action: connected, ok: true}
+  usual: {port: ['0', '53', '80', '123', '443', '853', '993', '465', '587', '8080', '8443', '5228', '3478', '19302']}
+  filter:
+    address|cidr: ['127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fe80::/10']
+  condition: out and not usual and not filter
+---
+title: Looked around the local network
+id: scan
+level: high
+tags: [attack.t1046, attack.t1018, scanner]
+count: 20
+logsource: {product: residue}
+detection:
+  out: {action: connected, address|cidr: ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']}
+  condition: out
+---
+title: Asked for its own public address
+id: public-address
+level: medium
+tags: [attack.t1016, discovery]
+logsource: {product: residue}
+detection:
+  host:
+    action: [lookedUp, openedAddress]
+    target|contains: ['api.ipify.org', 'ipinfo.io', 'ip-api.com', 'icanhazip.com', 'ifconfig.me', 'checkip.amazonaws.com', 'checkip.dyndns.org', 'myexternalip.com', 'geoip.', 'ipwho.is', 'wtfismyip.com']
+  condition: host
+---
+title: Used a service that others use to hide
+id: hidden-host
+level: medium
+tags: [attack.t1102, attack.t1567, web-service]
+logsource: {product: residue}
+detection:
+  host:
+    action: [lookedUp, openedAddress]
+    target|contains: ['pastebin.com', 'paste.ee', 'hastebin', 'transfer.sh', 'file.io', 'anonfiles', 'gofile.io', 'ngrok', 'trycloudflare.com', 'api.telegram.org', 'discord.com/api/webhooks', 'discordapp.com/api/webhooks', 'duckdns.org', 'no-ip', '.onion']
+  condition: host
+---
+title: Waits for connections
+id: listened
+level: low
+tags: [attack.t1571]
+logsource: {product: residue}
+detection:
+  bind: {action: listened, ok: true}
+  filter: {address|startswith: ['127.', '::1']}
+  condition: bind and not filter
+---
+title: Sent much more than it received
+id: sent-much
+level: low
+tags: [attack.t1041]
+logsource: {product: residue}
+detection:
+  sent: {action: sent, size|gte: 10000000}
+  condition: sent
+---
+title: Removed ways to restore this PC
+id: no-restore
+level: critical
+tags: [attack.t1490, ransomware]
+logsource: {product: residue}
+detection:
+  tool:
+    action: startedProcess
+    note|contains: ['delete shadows', 'shadowcopy delete', 'resize shadowstorage', 'recoveryenabled no', 'bootstatuspolicy ignoreallfailures', 'delete catalog', 'delete systemstatebackup', 'reagentc /disable']
+  wmi: {action: askedWmi, target|contains: 'Win32_ShadowCopy'}
+  condition: tool or wmi
+---
+title: Renamed or changed very many files of the user
+id: mass-change
+level: critical
+tags: [attack.t1486, ransomware]
+count: 100
+logsource: {product: residue}
+detection:
+  file:
+    action: renamedFile
+    target|contains: ['\Documents\', '\Desktop\', '\Pictures\', '\Downloads\', '\Music\', '\Videos\', '\OneDrive\']
+    target|re: '(?i)\.(docx?|xlsx?|pptx?|pdf|jpe?g|png|mp4|mp3|txt|zip|csv|psd)\.[^\\.]+$'
+  condition: file
+---
+title: Deleted very many files of the user
+id: mass-delete
+level: high
+tags: [attack.t1485, wiper]
+count: 100
+logsource: {product: residue}
+detection:
+  file:
+    action: deletedFile
+    target|contains: ['\Documents\', '\Desktop\', '\Pictures\', '\Downloads\', '\Music\', '\Videos\']
+    target|re: '(?i)\.(docx?|xlsx?|pptx?|pdf|jpe?g|png|mp4|mp3|txt|zip|csv|psd)$'
+  condition: file
+---
+title: Weakened the protection of Windows
+id: defender
+level: critical
+tags: [attack.t1562.001, evasion]
+logsource: {product: residue}
+detection:
+  key:
+    action: setValue
+    target|contains: ['\Policies\Microsoft\Windows Defender', '\Microsoft\Windows Defender\Exclusions', '\Microsoft\Windows Defender\Real-Time Protection', '\Microsoft\Windows Defender\Features']
+  tool:
+    action: startedProcess
+    note|contains: ['Add-MpPreference', 'Set-MpPreference', 'DisableRealtimeMonitoring', 'stop windefend', 'delete windefend']
+  condition: key or tool
+---
+title: Changed the firewall
+id: firewall
+level: medium
+tags: [attack.t1562.004, evasion]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|contains: '\SharedAccess\Parameters\FirewallPolicy'}
+  tool: {action: startedProcess, target|endswith: '\netsh.exe', note|contains: firewall}
+  condition: key or tool
+---
+title: Made Windows ask less before giving rights
+id: uac
+level: high
+tags: [attack.t1548.002, evasion]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|endswith: '\CurrentVersion\Policies\System', note: [EnableLUA, ConsentPromptBehaviorAdmin, PromptOnSecureDesktop, LocalAccountTokenFilterPolicy]}
+  hijack: {action: [setValue, createdKey], target|contains: ['\ms-settings\shell\open\command', '\mscfile\shell\open\command', '\exefile\shell\open\command', '\Folder\shell\open\command']}
+  condition: key or hijack
+---
+title: Added a certificate that Windows trusts
+id: certificate
+level: high
+tags: [attack.t1553.004]
+logsource: {product: residue}
+detection:
+  key: {action: [setValue, createdKey], target|contains: ['\SystemCertificates\Root\Certificates\', '\SystemCertificates\AuthRoot\Certificates\', '\SystemCertificates\CA\Certificates\']}
+  condition: key
+---
+title: Changed the names of other computers
+id: hosts-file
+level: high
+tags: [attack.t1565]
+logsource: {product: residue}
+detection:
+  file: {action: [wroteFile, createdFile, renamedFile], target|endswith: '\System32\drivers\etc\hosts'}
+  condition: file
+---
+title: Changed the proxy
+id: proxy
+level: medium
+tags: [attack.t1090]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|endswith: '\CurrentVersion\Internet Settings', note: [ProxyServer, AutoConfigURL]}
+  condition: key
+---
+title: Cleared logs
+id: cleared-logs
+level: high
+tags: [attack.t1070.001, evasion]
+logsource: {product: residue}
+detection:
+  tool: {action: startedProcess, note|contains: ['wevtutil cl', 'wevtutil.exe cl', 'clear-log', 'Clear-EventLog', 'usn deletejournal']}
+  condition: tool
+---
+title: Removed the mark of a download
+id: mark-removed
+level: medium
+tags: [attack.t1553.005]
+logsource: {product: residue}
+detection:
+  file: {action: deletedFile, target|endswith: ':Zone.Identifier'}
+  condition: file
+---
+title: Hid something behind another file
+id: hidden-stream
+level: medium
+tags: [attack.t1564.004]
+logsource: {product: residue}
+detection:
+  file: {action: [createdFile, wroteFile], target|re: '^[A-Za-z]:\\.*[^\\]:[^\\:]+(:\$DATA)?$'}
+  filter: {target|contains: [':Zone.Identifier', ':SmartScreen', ':$DATA', ':com.dropbox', ':ms-properties']}
+  condition: file and not filter
+---
+title: Ran a hidden or encoded script
+id: hidden-script
+level: high
+tags: [attack.t1059.001, attack.t1027]
+logsource: {product: residue}
+detection:
+  shell: {action: startedProcess, target|endswith: ['\powershell.exe', '\pwsh.exe']}
+  hidden:
+    note|contains|windash: [' -enc ', ' -ec ', ' -encodedcommand ', ' -w hidden', ' -windowstyle hidden', ' -windowstyle h ']
+  loads:
+    note|contains: ['DownloadString', 'DownloadFile', 'Invoke-Expression', 'IEX(', 'IEX (', 'FromBase64String', 'Net.WebClient']
+  condition: shell and (hidden or loads)
+---
+title: Used a command line
+id: shell
+level: info
+tags: [attack.t1059]
+logsource: {product: residue}
+detection:
+  start: {action: startedProcess, target|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\bash.exe']}
+  condition: start
+---
+title: Let a part of Windows run something for it
+id: living-off
+level: medium
+tags: [attack.t1218]
+logsource: {product: residue}
+detection:
+  tool:
+    action: startedProcess
+    target|endswith: ['\mshta.exe', '\regsvr32.exe', '\installutil.exe', '\regasm.exe', '\regsvcs.exe', '\msbuild.exe', '\cmstp.exe', '\certutil.exe', '\bitsadmin.exe', '\wmic.exe', '\forfiles.exe', '\pcalua.exe', '\odbcconf.exe']
+  library: {action: startedProcess, target|endswith: '\rundll32.exe', note|contains: ['javascript:', '\AppData\', '\Temp\', 'http']}
+  condition: tool or library
+---
+title: Looked at what this PC and its user are
+id: discovery-tools
+level: medium
+tags: [attack.t1082, attack.t1033, discovery]
+logsource: {product: residue}
+detection:
+  tool: {action: startedProcess, target|endswith: ['\whoami.exe', '\systeminfo.exe', '\ipconfig.exe', '\net.exe', '\net1.exe', '\nltest.exe', '\tasklist.exe', '\arp.exe', '\netstat.exe', '\quser.exe', '\hostname.exe']}
+  condition: tool
+---
+title: Looked for a virtual machine
+id: virtual-machine
+level: medium
+tags: [attack.t1497.001, evasion]
+logsource: {product: residue}
+detection:
+  key: {kind: registry, target|contains: ['\VMware, Inc.\VMware Tools', '\Oracle\VirtualBox Guest Additions', '\Services\VBoxGuest', '\Services\VBoxSF', '\Services\vmhgfs', '\Services\vmmouse', '\Enum\PCI\VEN_80EE', '\ACPI\DSDT\VBOX__', '\Software\Wine']}
+  file: {kind: files, target|contains: ['\drivers\VBoxMouse.sys', '\drivers\VBoxGuest.sys', '\drivers\vmhgfs.sys', '\drivers\vmmouse.sys', '\VBoxService.exe', '\vmtoolsd.exe', '\SbieDll.dll']}
+  value: {action: readValue, note: [SystemBiosVersion, VideoBiosVersion, SystemManufacturer, SystemProductName, BIOSVendor]}
+  wmi: {action: askedWmi, target|contains: [Win32_ComputerSystem, Win32_BIOS, Win32_BaseBoard, MSAcpi_ThermalZoneTemperature]}
+  condition: key or file or value or wmi
+---
+title: Asked which protection is installed
+id: antivirus-discovery
+level: medium
+tags: [attack.t1518.001, discovery]
+logsource: {product: residue}
+detection:
+  wmi: {action: askedWmi, target|contains: [AntiVirusProduct, FirewallProduct, AntiSpywareProduct]}
+  condition: wmi
+---
+title: Went through the list of installed apps
+id: installed-apps
+level: info
+tags: [attack.t1518]
+count: 20
+logsource: {product: residue}
+detection:
+  key: {action: openedKey, target|contains: '\CurrentVersion\Uninstall\', ok: true}
+  condition: key
+---
+title: Went through the files of the user
+id: read-documents
+level: medium
+tags: [attack.t1005, attack.t1083]
+count: 50
+logsource: {product: residue}
+detection:
+  file:
+    action: [openedFile, readFile]
+    ok: true
+    target|contains: ['\Documents\', '\Desktop\', '\Pictures\']
+    target|re: '(?i)\.(docx?|xlsx?|pptx?|pdf|jpe?g|png|txt|csv|kdbx|key|pem)$'
+  condition: file
+---
+title: Stopped another program
+id: stopped-process
+level: low
+tags: [attack.t1489]
+logsource: {product: residue}
+detection:
+  stop: {action: stoppedProcess, ok: true}
+  tool: {action: startedProcess, target|endswith: '\taskkill.exe'}
+  condition: stop or tool
+---
+title: Deleted a program that it had made
+id: deleted-program
+level: low
+tags: [attack.t1070.004]
+logsource: {product: residue}
+detection:
+  file: {action: deletedFile, made: true, target|endswith: ['.exe', '.dll', '.bat', '.ps1', '.vbs']}
+  condition: file
+---
+title: Added an app to the list of installed apps
+id: installed
+level: info
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|contains: '\CurrentVersion\Uninstall\', note: [DisplayName, UninstallString]}
+  condition: key
+---
+title: Crashed
+id: crashed
+level: low
+logsource: {product: residue}
+detection:
+  end: {action: ended, ok: false}
+  condition: end
+---
+title: Renamed files of the user with a new ending
+id: renamed-endings
+level: high
+tags: [attack.t1486, ransomware]
+count: 5
+logsource: {product: residue}
+detection:
+  file:
+    action: [renamedFile, createdFile]
+    target|contains: ['\Documents\', '\Desktop\', '\Pictures\', '\Downloads\', '\Music\', '\Videos\', '\OneDrive\']
+    target|re: '(?i)\.(docx?|xlsx?|pptx?|pdf|jpe?g|png|mp4|mp3|txt|csv|psd|kdbx|sqlite)\.[a-z0-9_\-]{2,20}$'
+  filter:
+    target|endswith: ['.tmp', '.part', '.crdownload', '.bak', '.lnk', '.partial', '.download']
+  condition: file and not filter
+---
+title: Left the same letter in several folders
+id: ransom-letter
+level: critical
+tags: [attack.t1486, attack.t1491.001, ransomware]
+count: 3
+logsource: {product: residue}
+detection:
+  file:
+    action: createdFile
+    target|re: '(?i)\\[^\\]*(decrypt|recover|restore|unlock|ransom|how[_ -]?to|read[_ -]?me[_ -]?(now|first|!)|your[_ -]?files)[^\\]*\.(txt|html?|hta|rtf|bmp)$'
+  filter:
+    target|contains: ['\node_modules\', '\Program Files']
+  condition: file and not filter
+---
+title: Changed the background of the desktop
+id: background
+level: medium
+tags: [attack.t1491.001]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, target|endswith: '\Control Panel\Desktop', note: [Wallpaper, WallpaperStyle]}
+  condition: key
+---
+title: Loaded something with a tool of Windows
+id: tool-download
+level: high
+tags: [attack.t1105, downloader]
+logsource: {product: residue}
+detection:
+  tool:
+    action: startedProcess
+    target|endswith: ['\curl.exe', '\certutil.exe', '\bitsadmin.exe', '\mshta.exe', '\powershell.exe', '\pwsh.exe']
+    note|contains: ['http://', 'https://']
+  condition: tool
+---
+title: Added a user or gave one more rights
+id: added-user
+level: high
+tags: [attack.t1136.001, attack.t1098, persistence]
+logsource: {product: residue}
+detection:
+  tool: {action: startedProcess, target|endswith: ['\net.exe', '\net1.exe'], note|contains: '/add'}
+  shell: {action: startedProcess, note|contains: ['New-LocalUser', 'Add-LocalGroupMember']}
+  condition: tool or shell
+---
+title: Opened this PC for remote control
+id: remote-control
+level: high
+tags: [attack.t1021.001, attack.t1219, remote-access]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, note: [fDenyTSConnections, fAllowToGetHelp, UserAuthentication], target|contains: '\Terminal Server'}
+  tool:
+    action: startedProcess
+    target|endswith: ['\AnyDesk.exe', '\TeamViewer.exe', '\ScreenConnect.ClientService.exe', '\rutserv.exe', '\client32.exe', '\RustDesk.exe', '\AteraAgent.exe']
+  condition: key or tool
+---
+title: Switched off tools of Windows
+id: tools-off
+level: high
+tags: [attack.t1562.001, evasion]
+logsource: {product: residue}
+detection:
+  key: {action: setValue, note: [DisableTaskMgr, DisableRegistryTools, DisableCMD, NoControlPanel, NoRun, DisableSR]}
+  condition: key
+---
+title: Hid files
+id: hid-files
+level: medium
+tags: [attack.t1564.001, evasion]
+logsource: {product: residue}
+detection:
+  tool: {action: startedProcess, target|endswith: '\attrib.exe', note|contains: '+h'}
+  key: {action: setValue, target|endswith: '\Explorer\Advanced', note: [Hidden, ShowSuperHidden, HideFileExt]}
+  condition: tool or key
+---
+title: A document started a command line
+id: document-shell
+level: critical
+tags: [attack.t1204.002, attack.t1059, macro]
+logsource: {product: residue}
+detection:
+  start:
+    action: startedProcess
+    process|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe', '\mspub.exe', '\onenote.exe', '\acrord32.exe', '\acrobat.exe', '\wordpad.exe']
+    target|endswith: ['\cmd.exe', '\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe']
+  condition: start
+---
+title: Digs for money
+id: miner
+level: critical
+tags: [attack.t1496, miner]
+logsource: {product: residue}
+detection:
+  line: {action: startedProcess, note|contains: ['stratum+tcp', 'stratum+ssl', '--donate-level', '--coin=', '-o pool.', 'randomx']}
+  host: {action: [lookedUp, openedAddress], target|contains: ['minexmr', 'nanopool.org', 'moneroocean', 'supportxmr', 'hashvault.pro', 'nicehash', '2miners.com', 'f2pool', 'ethermine', 'unmineable']}
+  condition: line or host
+---
+title: Deleted itself with a waiting command line
+id: deletes-itself
+level: high
+tags: [attack.t1070.004, evasion]
+logsource: {product: residue}
+detection:
+  shell: {action: startedProcess, target|endswith: '\cmd.exe', note|contains: [' del ', ' erase ', 'del /']}
+  waits: {note|contains: ['ping ', 'timeout ', 'choice /']}
+  condition: shell and waits
+---
+title: Asked which language and country this is
+id: language-check
+level: low
+tags: [attack.t1614.001, discovery]
+logsource: {product: residue}
+detection:
+  key: {action: readValue, target|contains: ['\Keyboard Layout\Preload', '\Control\Nls\Language', '\International\Geo'], note: ['1', '2', InstallLanguage, Default, Nation]}
+  condition: key
+---
+title: Turned this PC off or restarted it
+id: shutdown
+level: medium
+tags: [attack.t1529]
+logsource: {product: residue}
+detection:
+  tool: {action: startedProcess, target|endswith: '\shutdown.exe', note|contains: ['/s', '/r', '-s', '-r', '/p']}
+  condition: tool
+---
+title: Talks through Tor
+id: tor
+level: high
+tags: [attack.t1090.003, tor]
+logsource: {product: residue}
+detection:
+  program: {action: startedProcess, target|endswith: '\tor.exe'}
+  port: {action: connected, port: ['9001', '9030', '9050', '9150']}
+  host: {action: [lookedUp, openedAddress], target|contains: ['.onion', 'torproject.org', 'tor2web', '.onion.ly']}
+  condition: program or port or host
+---
+title: Shares or searches folders of other computers
+id: shares
+level: medium
+tags: [attack.t1135, discovery]
+count: 3
+logsource: {product: residue}
+detection:
+  file: {kind: files, target|re: '^\\\\[^\\?.][^\\]*\\'}
+  condition: file

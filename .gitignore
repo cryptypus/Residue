@@ -1,0 +1,8 @@
+target/
+node_modules/
+dist/
+.local/
+design/
+app/src-tauri/gen/
+*.log
+*.tsbuildinfo
