@@ -23,7 +23,7 @@ export const layouts: [Layout, string][] = [['workbench', 'Workbench'], ['studio
 export const themes: [Theme, string][] = [['graphite', 'Graphite'], ['midnight', 'Midnight'], ['slate', 'Slate'], ['light', 'Light'], ['paper', 'Paper']];
 export const accents: [Accent, string][] = [['plain', 'Plain'], ['blue', 'Blue'], ['green', 'Green'], ['violet', 'Violet'], ['rose', 'Rose']];
 
-export const usual: Look = { layout: 'studio', own: shapes.studio, theme: 'graphite', accent: 'plain', size: 'normal', zoom: 100, listWidth: 240, detailsWidth: 320, viewsWidth: 176, detailsHeight: 256, codeWidth: 580, splitRatio: 50 };
+export const usual: Look = { layout: 'workbench', own: shapes.workbench, theme: 'graphite', accent: 'plain', size: 'normal', zoom: 100, listWidth: 240, detailsWidth: 320, viewsWidth: 176, detailsHeight: 256, codeWidth: 580, splitRatio: 50 };
 export type PanelSize = 'listWidth' | 'detailsWidth' | 'viewsWidth' | 'detailsHeight' | 'codeWidth' | 'splitRatio';
 export const panelLimits: Record<PanelSize, [number, number]> = {
   listWidth: [140, 1600],
@@ -41,7 +41,7 @@ export function readLook(old: Partial<Look>, wasLight = false): Look {
     return typeof value === 'number' && value >= low && value <= high ? value : usual[name];
   };
   const zoom = typeof old.zoom === 'number' && old.zoom >= 60 && old.zoom <= 180 ? Math.round(old.zoom) : 100;
-  const own = Object.fromEntries(Object.entries(shapes.studio).map(([name, value]) => { const known = old.own?.[name as keyof Shape]; return [name, Object.values(shapes).some(shape => shape[name as keyof Shape] === known) || (name === 'menu' || name === 'list') && known === 'right' ? known : value]; })) as unknown as Shape;
+  const own = Object.fromEntries(Object.entries(shapes.workbench).map(([name, value]) => { const known = old.own?.[name as keyof Shape]; return [name, Object.values(shapes).some(shape => shape[name as keyof Shape] === known) || (name === 'menu' || name === 'list') && known === 'right' ? known : value]; })) as unknown as Shape;
   return {
     layout: has(layouts, old.layout) ? old.layout : usual.layout, own, theme: has(themes, old.theme) ? old.theme : wasLight ? 'light' : usual.theme, accent: has(accents, old.accent) ? old.accent : 'plain',
     size: old.size === 'small' || old.size === 'large' ? old.size : 'normal', zoom,

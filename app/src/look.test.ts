@@ -12,17 +12,17 @@ beforeEach(() => { look.set(() => usual); changedKeys.set(() => ({})); });
 test('a changed layout becomes the own one, and a known one again when changed back', () => {
   setShape({ menu: 'right' });
   expect(look.get().layout).toBe('free');
-  expect(shapeOf(look.get())).toEqual({ ...shapes.studio, menu: 'right' });
+  expect(shapeOf(look.get())).toEqual({ ...shapes.workbench, menu: 'right' });
   setShape({ menu: 'left' });
-  expect(look.get().layout).toBe('studio');
+  expect(look.get().layout).toBe('workbench');
   setLook({ layout: 'free' });
   expect(shapeOf(look.get()).menu).toBe('right');
 });
 test('names come and go', () => {
   toggleNames();
-  expect(shapeOf(look.get()).names).toBe('below');
+  expect(shapeOf(look.get()).names).toBe('off');
   toggleNames();
-  expect(look.get().layout).toBe('studio');
+  expect(look.get().layout).toBe('workbench');
 });
 test('themes go round', () => { for (const _ of themes) nextTheme(); expect(look.get().theme).toBe('graphite'); });
 test('zoom stays in bounds and scales the root font size', () => {
@@ -38,7 +38,7 @@ test('zoom stays in bounds and scales the root font size', () => {
 });
 test('nothing unknown is taken from what was remembered', () => {
   const read = readLook({ layout: 'x', theme: 1, listWidth: 9000, own: { menu: 'right', names: 'x' } } as never);
-  expect(read).toEqual({ ...usual, own: { ...shapes.studio, menu: 'right' } });
+  expect(read).toEqual({ ...usual, own: { ...shapes.workbench, menu: 'right' } });
   expect(readLook({}, true).theme).toBe('light');
   expect(readLook(JSON.parse(JSON.stringify({ ...usual, layout: 'free', own: { ...shapes.topdown, list: 'right' } })) as never).own).toEqual({ ...shapes.topdown, list: 'right' });
 });
