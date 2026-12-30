@@ -13,33 +13,17 @@ pub fn is_administrator() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
-pub fn start_as_administrator(file: Option<(&str, &str)>) -> io::Result<()> {
+pub fn start_as_administrator(_file: Option<(&str, &str)>) -> io::Result<()> {
     #[cfg(target_os = "macos")]
     {
-        let exe = std::env::current_exe()?;
-        let escape_sh = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-        let mut cmd = escape_sh(&exe.to_string_lossy());
-        if let Some((flag, path)) = file {
-            cmd.push(' ');
-            cmd.push_str(&escape_sh(flag));
-            cmd.push(' ');
-            cmd.push_str(&escape_sh(path));
-        }
-        // Launch detached so osascript returns immediately instead of blocking on the GUI.
-        let shell = format!("nohup {cmd} >/dev/null 2>&1 &");
-        let apple_escaped = shell.replace('\\', "\\\\").replace('"', "\\\"");
-        let script = format!("do shell script \"{apple_escaped}\" with administrator privileges");
-        let status = Command::new("/usr/bin/osascript").args(["-e", &script]).status()?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err(io::Error::new(io::ErrorKind::PermissionDenied, "macOS did not allow restarting as administrator"))
-        }
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "macOS does not support running WKWebView GUI apps as root. Static analysis works without administrator rights; live kernel tracing (ETW) and Hyper-V sandboxing are Windows-only.",
+        ))
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = file;
-        Err(io::Error::new(io::ErrorKind::Unsupported, "Administrator relaunch is only implemented on Windows and macOS"))
+        Err(io::Error::new(io::ErrorKind::Unsupported, "Administrator relaunch is only implemented on Windows"))
     }
 }
 
