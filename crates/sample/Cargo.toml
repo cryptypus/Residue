@@ -17,7 +17,7 @@ path = "src/bin/caged.rs"
 [dependencies]
 residue-platform.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 version = "0.101"
 features = [
   "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug",

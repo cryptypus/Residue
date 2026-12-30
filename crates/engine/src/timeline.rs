@@ -6,13 +6,16 @@ use std::{
     collections::{BTreeMap, BinaryHeap, HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::windows::fs::FileExt,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, RwLock,
         atomic::{AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release}},
     },
 };
+#[cfg(windows)]
+use std::os::windows::fs::FileExt;
+#[cfg(unix)]
+use std::os::unix::fs::FileExt;
 
 use rayon::prelude::*;
 use residue_core::{
@@ -579,7 +582,11 @@ impl Timeline {
         let mut bytes = vec![0; (to - from) * SIZE];
         let mut done = 0;
         while done < bytes.len() {
-            match self.rows.seek_read(&mut bytes[done..], (from * SIZE + done) as u64) {
+            #[cfg(windows)]
+            let read = self.rows.seek_read(&mut bytes[done..], (from * SIZE + done) as u64);
+            #[cfg(unix)]
+            let read = self.rows.read_at(&mut bytes[done..], (from * SIZE + done) as u64);
+            match read {
                 Ok(count) if count > 0 => done += count,
                 _ => break,
             }
@@ -1097,7 +1104,10 @@ impl Timeline {
             return Some(detail);
         }
         let mut bytes = [0; 256];
+        #[cfg(windows)]
         let count = self.details.seek_read(&mut bytes, slot.detail - 1).ok()?;
+        #[cfg(unix)]
+        let count = self.details.read_at(&mut bytes, slot.detail - 1).ok()?;
         let mut bytes = &bytes[..count];
         let spec = SPECS.get(take(&mut bytes)? as usize);
         let (result, took) = (take(&mut bytes)?, take(&mut bytes)?);

@@ -194,6 +194,7 @@ fn an_interrupted_removal_can_be_undone() {
     assert_eq!(place.state(), installed);
 }
 
+#[cfg(windows)]
 #[test]
 fn a_file_in_use_and_a_link_stay_where_they_are() {
     use std::os::windows::fs::OpenOptionsExt;

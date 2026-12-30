@@ -4,10 +4,11 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     net::TcpStream,
-    os::windows::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use ts_rs::TS;
@@ -297,16 +298,26 @@ struct Taker {
 
 impl Read for Taker {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        #[cfg(windows)]
         const REPARSE_POINT: u32 = 0x400;
+        #[cfg(windows)]
         const NOT_THROUGH_LINKS: u32 = 0x0020_0000;
         let since = Instant::now();
         while self.at == self.pile.bytes.len() {
             let path = self.pile.file(self.pile.next);
-            match OpenOptions::new().read(true).custom_flags(NOT_THROUGH_LINKS).open(&path) {
+            let mut options = OpenOptions::new();
+            options.read(true);
+            #[cfg(windows)]
+            options.custom_flags(NOT_THROUGH_LINKS);
+            match options.open(&path) {
                 Ok(file) => {
                     // A link could lead to a file of this PC.
                     let about = file.metadata()?;
-                    if about.file_attributes() & REPARSE_POINT != 0 || about.len() > LONGEST as u64 + 4 {
+                    #[cfg(windows)]
+                    let is_link = about.file_attributes() & REPARSE_POINT != 0;
+                    #[cfg(not(windows))]
+                    let is_link = fs::symlink_metadata(&path).map(|meta| meta.file_type().is_symlink()).unwrap_or(false);
+                    if is_link || about.len() > LONGEST as u64 + 4 {
                         return Err(io::ErrorKind::InvalidData.into());
                     }
                     self.pile.bytes.clear();

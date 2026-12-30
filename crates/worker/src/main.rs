@@ -1,4 +1,4 @@
-#![windows_subsystem = "windows"]
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 //! The isolated reader. It has no rights at all, so it can only read what it was given and answer.
 
@@ -34,11 +34,27 @@ fn say(answer: &Answer) {
 }
 
 /// Files that others have opened, by the numbers in the command line.
+#[cfg(windows)]
 #[allow(unsafe_code)]
 fn files() -> Vec<File> {
     use std::os::windows::io::FromRawHandle;
     // SAFETY: the app has put exactly these handles into this process, and each of them is used once.
     std::env::args().skip(1).filter_map(|number| number.parse::<usize>().ok()).map(|number| unsafe { File::from_raw_handle(number as *mut _) }).collect()
+}
+
+/// Files that others have opened, by file descriptors on Unix.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn files() -> Vec<File> {
+    use std::os::unix::io::FromRawFd;
+    // SAFETY: the parent passes open file descriptor numbers that this worker owns once.
+    std::env::args().skip(1).filter_map(|arg| {
+        if let Ok(fd) = arg.parse::<i32>() {
+            Some(unsafe { File::from_raw_fd(fd) })
+        } else {
+            File::open(arg).ok()
+        }
+    }).collect()
 }
 
 fn about(scanner: &Scanner, name: &str, file: &str, tags: Vec<String>, metadata: &[boreal::Metadata]) -> YaraRule {

@@ -249,7 +249,8 @@ mod tests {
         let book = Book::load(Some(&folder), &HashSet::new());
         assert_eq!(found(&book, seen(Action::CreatedFile, r"C:\a.xyz", "")), ["mine", "Theirs"]);
         let of = |name: &str| book.entries.iter().find(|entry| entry.title == name).unwrap();
-        assert_eq!((of("Mine").source, of("Theirs").source, of("Mine").file.as_str()), (Source::Own, Source::Sigma, r"deep\one.yml"));
+        let expected = format!("deep{}one.yml", std::path::MAIN_SEPARATOR);
+        assert_eq!((of("Mine").source, of("Theirs").source, of("Mine").file.as_str()), (Source::Own, Source::Sigma, expected.as_str()));
         assert!(of("bad.yml").problem.is_some() && of("Other").problem.as_ref().unwrap().contains("linux") && book.yara.len() == 1);
         fs::remove_file(folder.join("x.yar")).unwrap();
         let book = Book::load(Some(&folder), &HashSet::from(["mine".to_owned()]));

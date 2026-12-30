@@ -4,12 +4,13 @@ use std::{
     collections::HashMap,
     fs,
     io::{self, Read, Seek},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Mutex, atomic::{AtomicBool, Ordering}},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 
 use residue_engine::{Setup, store};
 use residue_platform::files::free_space;
@@ -29,6 +30,7 @@ const SPACE: u64 = 40 << 30;
 const LEAST_FREE: u64 = 3 << 30;
 /// So many times in a row nothing may arrive.
 const MOST_TRIES: u32 = 8;
+#[cfg(windows)]
 const NO_WINDOW: u32 = 0x0800_0000;
 
 /// Where it comes from. Tests have a server of their own.
@@ -448,12 +450,19 @@ impl Arrival {
     }
 
     fn curl(&self) -> Command {
-        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let mut command = Command::new(format!(r"{windows}\System32\curl.exe"));
+        #[cfg(windows)]
+        let mut command = {
+            let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            Command::new(format!(r"{windows}\System32\curl.exe"))
+        };
+        #[cfg(not(windows))]
+        let mut command = Command::new("curl");
         let ways = if self.origin.is_test { "=http,https" } else { "=https" };
         // First, so that no settings of the person change what it does.
         command.arg("--disable").args(["--silent", "--show-error", "--fail", "--location", "--connect-timeout", "30", "--proto", ways, "--proto-redir", ways]);
-        command.creation_flags(NO_WINDOW).stdin(Stdio::null());
+        #[cfg(windows)]
+        command.creation_flags(NO_WINDOW);
+        command.stdin(Stdio::null());
         command
     }
 

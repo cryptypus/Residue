@@ -6,10 +6,11 @@ use std::{
     fs::{self, File, OpenOptions},
     hash::{Hash, Hasher},
     io::{self, Read, Seek, SeekFrom, Write},
-    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::Instant,
 };
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt;
 
 use residue_analyze::{Clue, ClueKind, Mentions, evenness};
 use residue_core::{activity::Surroundings, mask, path, steps::{Action, Origin, Step}};
@@ -113,11 +114,17 @@ struct Snapshot {
 
 impl Snapshot {
     fn new(folder: &Path, name: &str) -> io::Result<Self> {
-        const DELETE_ON_CLOSE: u32 = 0x0400_0000;
-        const TEMPORARY: u32 = 0x100;
-        const SHARE_ALL: u32 = 7;
         let path = folder.join(name);
-        let file = OpenOptions::new().read(true).write(true).create_new(true).share_mode(SHARE_ALL).attributes(TEMPORARY).custom_flags(DELETE_ON_CLOSE).open(&path)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(windows)]
+        {
+            const DELETE_ON_CLOSE: u32 = 0x0400_0000;
+            const TEMPORARY: u32 = 0x100;
+            const SHARE_ALL: u32 = 7;
+            options.share_mode(SHARE_ALL).attributes(TEMPORARY).custom_flags(DELETE_ON_CLOSE);
+        }
+        let file = options.open(&path)?;
         Ok(Self { file, path, pieces: vec![] })
     }
 
