@@ -72,8 +72,11 @@ export function App() {
     const here = (name: string) => (): void => setLoaded(now => [...now, name]);
     void api.about().then(setAbout, () => {}).finally(here('about'));
     void refreshConsole();
-    void refreshInstalled().finally(here('installed'));
-    void refreshRecordings().finally(here('recordings'));
+    // Popped-out windows start with no side panel; skip eager full-PC scans so tearing off a tab is instant.
+    if (!isPopped) {
+      void refreshInstalled().finally(here('installed'));
+      void refreshRecordings().finally(here('recordings'));
+    }
     let stop: (() => void) | undefined, isGone = false;
     void refreshArriving().then(() => {
       if (!isPopped && ['loading', 'waiting'].includes(arriving.get().step)) open({ kind: 'download' }, true);
@@ -195,7 +198,7 @@ export function App() {
         </div>
       )}
     </div>
-    {isNew && !isLoading && <Welcome />}
+    {!isPopped && isNew && !isLoading && <Welcome />}
     {isLoading && <Loading isFirst={isNew} onGone={gone} steps={[['Starting', loaded.includes('about')], ['Reading recordings', loaded.includes('recordings')], ['Reading installed apps', loaded.includes('installed')]]} />}
   </>);
 }
@@ -401,6 +404,11 @@ function TabBar({ all, active, beside, container, onDropZone }: { all: Tab[]; ac
                   window.removeEventListener('pointermove', drag);
                   window.removeEventListener('pointerup', end);
                   window.removeEventListener('pointercancel', cancel);
+                  button.removeEventListener('lostpointercapture', cancel);
+                  if (captured) {
+                    captured = false;
+                    try { button.releasePointerCapture(event.pointerId); } catch { /* ignore */ }
+                  }
                   setTearing(null);
                   onDropZone(null);
                   if (didDrag.current) setTimeout(() => { didDrag.current = false; }, 0);
@@ -415,6 +423,7 @@ function TabBar({ all, active, beside, container, onDropZone }: { all: Tab[]; ac
                 window.addEventListener('pointermove', drag);
                 window.addEventListener('pointerup', end);
                 window.addEventListener('pointercancel', cancel);
+                button.addEventListener('lostpointercapture', cancel);
                 button.focus();
               }}>
               {image ? <AppIcon path={image} className="size-4" /> : <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />}<span className="truncate">{title}</span>
@@ -465,7 +474,7 @@ function TabBar({ all, active, beside, container, onDropZone }: { all: Tab[]; ac
       {tabMenu && (
         <div data-tab-menu role="menu" aria-label={`${titleOf(tabMenu.tab)} tab options`} style={{ left: tabMenu.x, top: tabMenu.y }} className="arrive fixed z-50 min-w-48 rounded-lg border border-edge bg-bg p-1.5 text-text shadow-2xl">
           {all.length > 1 && <button type="button" role="menuitem" onClick={() => { splitWith(tabMenu.tab.id); setTabMenu(null); }} className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-small hover:bg-hover"><Columns2 aria-hidden className="size-4 text-quiet" />{beside === tabMenu.tab.id ? 'Close split' : 'Open side by side'}</button>}
-          <button type="button" role="menuitem" onClick={() => { const t = tabMenu.tab; setTabMenu(null); popOutTab(t, tabMenu.x, tabMenu.y); }} className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-small hover:bg-hover"><ExternalLink aria-hidden className="size-4 text-quiet" />Open in new window</button>
+          <button type="button" role="menuitem" onClick={() => { const t = tabMenu.tab, sx = window.screenX + tabMenu.x, sy = window.screenY + tabMenu.y; setTabMenu(null); popOutTab(t, sx, sy); }} className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-small hover:bg-hover"><ExternalLink aria-hidden className="size-4 text-quiet" />Open in new window</button>
           <div role="separator" className="my-1 border-t border-line" />
           <button type="button" role="menuitem" onClick={() => { close(tabMenu.tab.id); setTabMenu(null); }} className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-small hover:bg-hover"><X aria-hidden className="size-4 text-quiet" />Close</button>
           {all.length > 1 && <button type="button" role="menuitem" onClick={() => { closeOthers(tabMenu.tab.id); setTabMenu(null); }} className="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-small hover:bg-hover"><X aria-hidden className="size-4 text-quiet" />Close other tabs</button>}

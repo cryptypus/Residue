@@ -73,24 +73,45 @@ fn percent_encode(text: &str) -> String {
     out
 }
 
+const WINDOW_BG: tauri::window::Color = tauri::window::Color(0x27, 0x28, 0x2b, 0xff);
+
+fn pop_position(x: Option<i32>, y: Option<i32>) -> Option<(f64, f64)> {
+    let (px, py) = (x?, y?);
+    if !(-16_000..=32_000).contains(&px) || !(-16_000..=32_000).contains(&py) {
+        return None;
+    }
+    Some((f64::from(px - 160), f64::from(py - 24)))
+}
+
+/// Must be `async` so `WebviewWindowBuilder::build` runs off the WebView2 UI thread (avoids the Windows wry#583 deadlock).
 #[tauri::command]
-fn pop_out(app: AppHandle, spec: String, title: String, x: Option<i32>, y: Option<i32>) -> Answer<()> {
+async fn pop_out(app: AppHandle, spec: String, title: String, x: Option<i32>, y: Option<i32>) -> Answer<()> {
     let number = POP_COUNT.fetch_add(1, Ordering::Relaxed);
     let label = format!("pop-{number}");
     let url = format!("index.html?pop={}", percent_encode(&spec));
     let clean_title: String = title.chars().filter(|ch| !ch.is_control()).take(80).collect();
-    let mut window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into()))
-        .title(if clean_title.is_empty() { "Residue".into() } else { format!("{clean_title} — Residue") })
-        .decorations(false).shadow(true).inner_size(1080.0, 720.0).min_inner_size(640.0, 420.0);
-    if let (Some(px), Some(py)) = (x, y) {
-        window = window.position(f64::from((px - 160).max(20)), f64::from((py - 24).max(20)));
-    } else {
-        window = window.center();
-    }
-    if let Some(folder) = app.state::<App>().test_data.clone() {
-        window = window.data_directory(folder);
-    }
-    window.build().map_err(|error| error.to_string())?;
+    let test_data = app.state::<App>().test_data.clone();
+    let position = pop_position(x, y);
+    let built_label = label.clone();
+    let built_title = clean_title.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut window = WebviewWindowBuilder::new(&app, &built_label, WebviewUrl::App(url.into()))
+            .title(if built_title.is_empty() { "Residue".into() } else { format!("{built_title} — Residue") })
+            .background_color(WINDOW_BG)
+            .decorations(false).shadow(true).inner_size(1080.0, 720.0).min_inner_size(640.0, 420.0);
+        if let Some((wx, wy)) = position {
+            window = window.position(wx, wy);
+        } else {
+            window = window.center();
+        }
+        if let Some(folder) = test_data {
+            window = window.data_directory(folder);
+        }
+        window.build().map_err(|error| error.to_string())?;
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|error| error.to_string())??;
     console::log("ok", "WIN", "Opened tab in new window", Some(&format!("label={label} title={clean_title}")));
     Ok(())
 }
@@ -593,7 +614,7 @@ fn main() {
         .setup(move |app| {
             let is_test = test_data.is_some();
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Residue").decorations(false).shadow(true).inner_size(1240.0, 780.0).min_inner_size(760.0, 480.0).center();
+                .title("Residue").background_color(WINDOW_BG).decorations(false).shadow(true).inner_size(1240.0, 780.0).min_inner_size(760.0, 480.0).center();
             if let Some(folder) = test_data {
                 window = window.data_directory(folder);
             }
@@ -711,12 +732,20 @@ fn is_waiting_for_ram(is_busy: bool, step: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_waiting_for_ram;
+    use super::{is_waiting_for_ram, pop_position};
 
     #[test]
     fn detects_low_ram_wait_step() {
         assert!(is_waiting_for_ram(true, "Waiting for 4 GB of free memory. Close some apps"));
         assert!(!is_waiting_for_ram(false, "Waiting for 4 GB of free memory. Close some apps"));
         assert!(!is_waiting_for_ram(true, "Setting up Windows"));
+    }
+
+    #[test]
+    fn pop_position_preserves_multi_monitor_coords() {
+        assert_eq!(pop_position(Some(400), Some(200)), Some((240.0, 176.0)));
+        assert_eq!(pop_position(Some(-800), Some(100)), Some((-960.0, 76.0)));
+        assert_eq!(pop_position(None, Some(100)), None);
+        assert_eq!(pop_position(Some(100_000), Some(100)), None);
     }
 }
