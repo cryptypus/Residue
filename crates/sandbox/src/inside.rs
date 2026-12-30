@@ -5,7 +5,7 @@ use std::{
     net::{Ipv4Addr, SocketAddrV4, TcpStream, UdpSocket},
     path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, atomic::{AtomicBool, Ordering::Relaxed}},
     time::Duration,
 };
 
@@ -15,7 +15,7 @@ use residue_platform::{line::Phone, registry, system, tunnel::{self, Tunnel}};
 use crate::{
     guest::{self, Cable, Inside},
     net::{Authority, Outside, Wire},
-    words,
+    words::{self, Preparing, ToHost},
 };
 
 const OWN: Ipv4Addr = Ipv4Addr::new(10, 77, 0, 2);
@@ -105,6 +105,35 @@ fn cable(tools: &Path, data: &Path) -> io::Result<Cable> {
     Ok(Cable { wire: Box::new(tunnel), own: OWN, authority: Some(authority), outside })
 }
 
+/// Does some work, and tells whoever calls meanwhile how far it is.
+pub(crate) fn telling<T>(answer: impl Fn(Duration) -> io::Result<Option<TcpStream>> + Sync, work: impl FnOnce(&dyn Fn(Preparing)) -> T) -> T {
+    struct Over<'a>(&'a AtomicBool);
+    impl Drop for Over<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+        }
+    }
+    let (now, is_over) = (Mutex::new(None), AtomicBool::new(false));
+    std::thread::scope(|scope| {
+        scope.spawn(|| while !is_over.load(Relaxed) {
+            let Some((_ears, mut mouth)) = answer(Duration::from_secs(1)).ok().flatten().and_then(|call| words::over_stream(call).ok()) else {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            };
+            while !is_over.load(Relaxed) {
+                let words = now.lock().ok().and_then(|now| Option::<Preparing>::clone(&now));
+                if words.is_some_and(|words| mouth.say(&ToHost::Preparing(words)).is_err()) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
+        // Also if the work goes wrong, or the thread would never end.
+        let _over = Over(&is_over);
+        work(&|next| if let Ok(mut now) = now.lock() { *now = Some(next) })
+    })
+}
+
 /// Serves this PC until the machine is thrown away. `folder` is shared with it, if there is no other way.
 pub fn run(folder: Option<&Path>) -> io::Result<()> {
     if !is_machine() {
@@ -117,11 +146,15 @@ pub fn run(folder: Option<&Path>) -> io::Result<()> {
     setup.folders = residue_platform::files::roots_of_a_machine();
     fs::create_dir_all(&setup.data)?;
     let cable = cable(&tools, &setup.data).map_err(|error| error.to_string());
-    if folder.is_none() {
-        // After its first start Windows sets up its own apps for a while. That would end up in every run.
-        system::wait_for_calm(Duration::from_secs(60), Duration::from_secs(15 * 60));
-    }
-    let before = guest::prepare(&setup)?;
+    let before = if folder.is_some() { guest::prepare(&setup)? } else {
+        telling(|patience| Phone::new()?.wait(patience), |tell| {
+            // After its first start Windows sets up its own apps for a while. That would end up in every run.
+            const CALM: Duration = Duration::from_secs(60);
+            system::wait_for_calm(CALM, Duration::from_secs(15 * 60), |load| tell(Preparing { is_reading: false, processor: load.processor, disk: load.disk, quiet: load.calm.as_secs() as u32, needed: CALM.as_secs() as u32 }));
+            tell(Preparing { is_reading: true, ..Preparing::default() });
+            guest::prepare(&setup)
+        })?
+    };
     let inside = Inside { setup, probes: tools, files: home.join("Downloads"), home, is_machine: true, cable: Mutex::new(cable) };
     if let Some(folder) = folder {
         let (ears, mouth) = words::over_folder(folder, false, Duration::from_secs(3600))?;

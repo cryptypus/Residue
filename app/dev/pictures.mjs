@@ -44,7 +44,7 @@ try {
   await page.getByRole('main').getByRole('status').getByText(/ of 1,/).waitFor();
   await page.getByRole('main').getByRole('row', { name: /github/ }).nth(3).waitFor();
   await shoot('file');
-  await page.getByRole('radio', { name: /Functions/ }).click();
+  await page.getByRole('radio', { name: /Disassembly/ }).click();
   await page.getByRole('main').getByLabel('Search').filter({ visible: true }).fill('blocks:>30');
   await page.getByRole('main').getByRole('row').nth(3).getByRole('cell').nth(1).click({ timeout: 90_000 });
   await page.getByRole('complementary', { name: 'Function' }).getByRole('radio', { name: 'Graph' }).click();

@@ -94,7 +94,7 @@
 .grip[aria-orientation='horizontal']::after { top: -3px; bottom: -3px; }
 .card { background: var(--bg); border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem 1.25rem; transition: border-color 140ms, background-color 140ms; }
 button.card:hover { border-color: var(--edge); }
-.keycap { display: inline-flex; align-items: center; border-radius: 0.25rem; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, transparent); padding: 0.0625rem 0.375rem; font-family: var(--font-sans); font-size: var(--text-xs); line-height: 1rem; color: var(--quiet); }
+.keycap { display: inline-flex; align-items: center; border-radius: 0.25rem; border: 1px solid var(--line); background: color-mix(in srgb, var(--text) 5%, transparent); padding: 0.0625rem 0.375rem; font-family: var(--font-sans); font-size: var(--text-xs); line-height: 1rem; color: var(--text); }
 
 /* Every panel on its own, with the window showing between them. */
 :root[data-panels='apart'] {

@@ -1,7 +1,7 @@
 import { Activity, AppWindow, Box, ChevronDown, ChevronLeft, ChevronRight, CircleDot, Columns2, Download, ExternalLink, FileSearch, FolderSearch, GitCompare, Keyboard, LayoutDashboard, Palette as Colours, History, LayoutList, Link, Rocket, PanelLeft, Plus, Scale, Search, SlidersHorizontal, Settings as Gear, Terminal, Undo2, X, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, onFiles, type About, type Waiting } from './api';
-import { arriving, refreshArriving, share } from './arrival';
+import { arriving, making, refreshArriving, share } from './arrival';
 import { AllApps, AppTab } from './AppTab';
 import { offered, type Command } from './commands';
 import { consoleOn, logAction, refreshConsole, toggleConsole } from './console';
@@ -79,7 +79,7 @@ export function App() {
     }
     let stop: (() => void) | undefined, isGone = false;
     void refreshArriving().then(() => {
-      if (!isPopped && ['loading', 'waiting'].includes(arriving.get().step)) open({ kind: 'download' }, true);
+      if (!isPopped && ['loading', 'waiting', 'making'].includes(arriving.get().step)) open({ kind: 'download' }, true);
       if (!isGone && !isPopped) stop = awaitSandbox();
     });
     const go = async ({ path, what }: Waiting): Promise<void> => {
@@ -205,14 +205,14 @@ export function App() {
 
 /** How far Windows is, for as long as it is on its way. */
 function Arriving() {
-  const now = useStore(arriving);
+  const now = useStore(arriving), machine = useStore(making);
   const text = {
     none: null,
     waiting: now.done > 0 ? `Windows ${size(now.done)}` : 'Waiting for Windows',
     loading: `Windows ${share(now)}%`,
     paused: 'Windows paused',
     ready: 'Windows is here',
-    making: 'Making the machine',
+    making: machine?.isBusy ? `Making the machine ${machine.percent}%` : 'Making the machine',
     failed: 'Sandbox needs you',
   }[now.step];
   return text && <button type="button" onClick={() => open({ kind: 'download' })} className={`num flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-small transition-colors duration-100 hover:bg-hover ${now.step === 'failed' ? 'text-warn' : 'text-quiet'}`}><span aria-hidden className={`size-2 rounded-full bg-current ${now.step === 'loading' || now.step === 'waiting' || now.step === 'making' ? 'pulse' : ''}`} />{text}</button>;

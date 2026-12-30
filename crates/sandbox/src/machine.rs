@@ -5,7 +5,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
     process::{Child, Command},
-    sync::Mutex,
+    sync::{Mutex, atomic::{AtomicBool, Ordering::Relaxed}},
     time::{Duration, Instant},
 };
 
@@ -16,7 +16,8 @@ use ts_rs::TS;
 
 use crate::{
     host::{self, Live, Sample, Stage},
-    words::{self, Ears, Mouth, Network, ToHost, VERSION},
+    progress::{self, Making, Plan, Work, gigabytes},
+    words::{self, Ears, Mouth, Network, Preparing, ToHost, VERSION},
 };
 
 const HYPER_V: &str = include_str!("../machine/hyper-v.ps1");
@@ -85,16 +86,6 @@ pub struct Sandboxes {
     pub networks: Vec<Network>,
 }
 
-/// What is being made, and what is said while it is.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
-#[ts(export)]
-#[serde(rename_all = "camelCase")]
-pub struct Making {
-    pub is_busy: bool,
-    pub step: String,
-    pub error: Option<String>,
-}
-
 /// In tests, a run on this PC that only takes the sample of this project.
 pub type Pretend = fn(&Setup) -> io::Result<(Ears, Mouth)>;
 
@@ -103,7 +94,8 @@ pub struct Machines {
     /// Next to the app.
     tools: PathBuf,
     pretend: Option<Pretend>,
-    making: Mutex<Making>,
+    /// What is being made, and what went wrong the last time.
+    making: Mutex<(Option<Work>, Option<String>)>,
     /// The machines that something runs in.
     busy: Mutex<HashSet<String>>,
 }
@@ -229,7 +221,8 @@ impl Machines {
     }
 
     pub fn making(&self) -> Making {
-        self.making.lock().map(|making| making.clone()).unwrap_or_default()
+        let Ok(making) = self.making.lock() else { return Making::default() };
+        making.0.as_ref().map_or_else(|| Making { error: making.1.clone(), ..Making::default() }, Work::now)
     }
 
     /// Asks Windows, which takes a second.
@@ -286,24 +279,28 @@ impl Machines {
         TOOLS.into_iter().find(|tool| !self.tools.join(tool).is_file()).map_or(Ok(()), |missing| Err(io::Error::other(format!("{missing} is missing"))))
     }
 
-    fn step(&self, step: &str) {
-        if let Ok(mut making) = self.making.lock() {
-            step.clone_into(&mut making.step);
+    fn change(&self, change: impl FnOnce(&mut Work)) {
+        if let Ok(mut making) = self.making.lock() && let Some(work) = &mut making.0 {
+            change(work);
         }
     }
 
+    fn step(&self, step: &str) {
+        self.change(|work| work.turn_to(step));
+    }
+
     /// One at a time. What went wrong is kept for the window.
-    fn at_work(&self, work: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    fn at_work(&self, plan: Plan, work: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
         {
             let mut making = self.making.lock().map_err(|_| failed("Restart Residue"))?;
-            if making.is_busy {
+            if making.0.is_some() {
                 return Err(failed("Still busy with the machine"));
             }
-            *making = Making { is_busy: true, ..Making::default() };
+            *making = (Some(Work::new(plan)), None);
         }
         let result = work();
         if let Ok(mut making) = self.making.lock() {
-            *making = Making { is_busy: false, step: String::new(), error: result.as_ref().err().map(ToString::to_string) };
+            *making = (None, result.as_ref().err().map(ToString::to_string));
         }
         result
     }
@@ -311,7 +308,7 @@ impl Machines {
     /// Makes a machine from an image of Windows. That takes about a quarter of an hour.
     /// Whoever calls this has agreed to the licence of that Windows.
     pub fn make(&self, image: &str, folder: &str) -> io::Result<()> {
-        self.at_work(|| {
+        self.at_work(progress::MAKE, || {
             if !Path::new(image).is_absolute() || !Path::new(image).is_file() || !Path::new(folder).is_absolute() || folder.starts_with(r"\\") {
                 return Err(failed("Choose an image and a folder on this PC"));
             }
@@ -325,7 +322,7 @@ impl Machines {
             let mut machine = Machine { id: String::new(), name, made: now(), is_outdated: false, is_expired: false, folder: folder.trim_end_matches('\\').to_owned(), windows: String::new(), version: VERSION, is_ready: false };
             let result = self.make_all(image, &mut machine);
             if result.is_err() {
-                self.step("Cleaning up");
+                self.change(|work| work.instead("Cleaning up"));
                 let _ = self.hyper_v("remove", &machine, &[], 10 * MINUTE, |_| {});
                 let _ = self.keep(&machine, false);
             }
@@ -334,13 +331,25 @@ impl Machines {
     }
 
     fn make_all(&self, image: &str, machine: &mut Machine) -> io::Result<()> {
-        self.step("Unpacking Windows");
-        let mut windows = String::new();
+        let (mut windows, mut size) = (String::new(), 0);
         // Always said, so that nothing from around this program is taken for it.
         let base = if residue_engine::ONLY_TESTS { std::env::var("RSTEST_BASE").unwrap_or_default() } else { String::new() };
-        self.hyper_v("disk", machine, &[("RESIDUE_BASE", &base), ("RESIDUE_IMAGE", image), ("RESIDUE_ANSWERS", ANSWERS), ("RESIDUE_FIRST", FIRST)], 60 * MINUTE, |line| if let Some(name) = line.strip_prefix("windows:") { name.clone_into(&mut windows) })?;
+        self.hyper_v("disk", machine, &[("RESIDUE_BASE", &base), ("RESIDUE_IMAGE", image), ("RESIDUE_ANSWERS", ANSWERS), ("RESIDUE_FIRST", FIRST)], 120 * MINUTE, |line| match line.split_once(':') {
+            Some(("windows", name)) => name.clone_into(&mut windows),
+            Some(("size", bytes)) => size = bytes.parse().unwrap_or(0),
+            Some(("step", "disk")) => self.step(progress::DISK),
+            Some(("step", "unpack")) => self.step(progress::UNPACKING),
+            Some(("step", "boot")) => self.step(progress::BOOT),
+            Some(("share", percent)) => if let Ok(percent) = percent.parse::<f64>() {
+                self.change(|work| {
+                    work.measured(percent / 100.0);
+                    work.say(if size > 0 { gigabytes(percent / 100.0, size) } else { format!("{percent} %") });
+                });
+            },
+            _ => {}
+        })?;
         machine.windows = windows;
-        self.step("Making the machine");
+        self.step(progress::MACHINE);
         let mut id = String::new();
         self.hyper_v("machine", machine, &[], 5 * MINUTE, |line| if let Some(name) = line.strip_prefix("machine:") { name.clone_into(&mut id) })?;
         machine.id = id;
@@ -353,20 +362,20 @@ impl Machines {
         // Everything before this would be lost for a few open apps.
         let since = Instant::now();
         while system::free_memory().is_some_and(|free| free < LEAST) && since.elapsed() < 15 * MINUTE {
-            self.step("Waiting for 4 GB of free memory. Close some apps");
+            self.change(|work| work.instead("Waiting for 4 GB of free memory. Close some apps"));
             std::thread::sleep(Duration::from_secs(2));
         }
-        self.step("Setting up Windows");
+        // Whichever of the two is in the plan.
+        self.step(progress::FIRST);
+        self.step(progress::STARTING);
+        self.change(Work::goes_on);
         self.hyper_v("start", machine, &[], 5 * MINUTE, |_| {})?;
-        let answer = self.call(machine, 120 * MINUTE, || false).and_then(|mut line| match line.0.hear()? {
-            ToHost::Ready(VERSION, _) => Ok(line),
-            _ => Err(failed("The machine does not answer as it should")),
-        });
+        let answer = self.first_answer(machine);
         if let Err(error) = answer {
             let _ = self.hyper_v("end", machine, &[], 2 * MINUTE, |_| {});
             return Err(error);
         }
-        self.step("Keeping its state");
+        self.step(progress::KEEPING);
         // The line is given up, and the machine waits for the next call.
         drop(answer);
         std::thread::sleep(Duration::from_secs(5));
@@ -376,6 +385,51 @@ impl Machines {
         self.keep(machine, true)
     }
 
+    /// Waits for the machine while it starts for the first time, and follows what it does meanwhile.
+    fn first_answer(&self, machine: &Machine) -> io::Result<(Ears, Mouth)> {
+        let (is_off, watched) = (AtomicBool::new(false), self.data.join("watched"));
+        fs::create_dir_all(&self.data)?;
+        fs::write(&watched, "")?;
+        std::thread::scope(|scope| {
+            scope.spawn(|| self.follow(machine, &watched, &is_off));
+            let answer = until_ready(120 * MINUTE, |patience| self.call(machine, patience, || is_off.load(Relaxed)), |now| self.change(|work| {
+                work.turn_to(if now.is_reading { progress::READING } else { progress::QUIET });
+                work.say(if now.is_reading { "Files and registry".into() } else { format!("Processor {} %, disk {} %. Quiet for {} of {} seconds", now.processor, now.disk, now.quiet.min(now.needed), now.needed) });
+            }));
+            // Then nobody looks any more.
+            let _ = fs::remove_file(&watched);
+            if answer.is_err() && is_off.load(Relaxed) { Err(failed("The machine turned itself off")) } else { answer }
+        })
+    }
+
+    /// Windows says nothing while it sets itself up. How long it runs and when it starts again can be seen from outside.
+    fn follow(&self, machine: &Machine, watched: &Path, is_off: &AtomicBool) {
+        let (mut before, mut starts, mut off) = (0, 0, 0);
+        let process = std::process::id().to_string();
+        let _ = self.hyper_v("follow", machine, &[("RESIDUE_WATCHED", &watched.to_string_lossy()), ("RESIDUE_PROCESS", &process)], 125 * MINUTE, |line| {
+            let mut words = line.split(' ');
+            let (Some("up"), Some(state), Some(up), Some(processor)) = (words.next(), words.next(), words.next().and_then(|up| up.parse::<u32>().ok()), words.next()) else { return };
+            off = if state == "Running" { 0 } else { off + 1 };
+            is_off.store(off >= 5, Relaxed);
+            if off > 0 {
+                return;
+            }
+            starts += u32::from(up < before);
+            before = up;
+            self.change(|work| {
+                match starts {
+                    0 => {}
+                    1 => work.turn_to(progress::SETUP),
+                    _ => work.turn_to(progress::AGAIN),
+                }
+                if work.is_waiting() {
+                    let times = match starts { 0 => String::new(), 1 => ", restarted once".into(), times => format!(", restarted {times} times") };
+                    work.say(format!("Processor {processor} %, running for {}:{:02}{times}", up / 60, up % 60));
+                }
+            });
+        });
+    }
+
     fn call(&self, machine: &Machine, patience: Duration, should_end: impl Fn() -> bool) -> io::Result<(Ears, Mouth)> {
         let id = u128::from_str_radix(&machine.id.replace('-', ""), 16).map_err(|_| failed("The machine is unknown"))?;
         words::over_stream(line::call(id, patience, should_end)?)
@@ -383,11 +437,10 @@ impl Machines {
 
     /// Puts the programs of this version into the machine.
     pub fn update(&self, id: &str) -> io::Result<()> {
-        self.at_work(|| {
+        self.at_work(progress::UPDATE, || {
             let mut machine = self.machine(id)?;
             let _claim = self.try_claim(id).ok_or_else(|| failed("Something runs in it"))?;
             self.has_tools()?;
-            self.step("Updating");
             self.hyper_v("update", &machine, &[], 30 * MINUTE, |_| {})?;
             machine.is_ready = false;
             self.keep(&machine, true)?;
@@ -396,10 +449,9 @@ impl Machines {
     }
 
     pub fn remove(&self, id: &str) -> io::Result<()> {
-        self.at_work(|| {
+        self.at_work(progress::REMOVE, || {
             let machine = self.machine(id)?;
             let _claim = self.try_claim(id).ok_or_else(|| failed("Something runs in it"))?;
-            self.step("Removing");
             self.hyper_v("remove", &machine, &[], 20 * MINUTE, |_| {})?;
             self.keep(&machine, false)
         })
@@ -464,6 +516,24 @@ impl Machines {
     }
 }
 
+/// Calls until the machine says that it is ready. Until then it may answer, tell how far it is, and hang up.
+fn until_ready(patience: Duration, mut call: impl FnMut(Duration) -> io::Result<(Ears, Mouth)>, mut hear: impl FnMut(Preparing)) -> io::Result<(Ears, Mouth)> {
+    let since = Instant::now();
+    loop {
+        let mut line = call(patience.saturating_sub(since.elapsed()))?;
+        loop {
+            match line.0.hear() {
+                Ok(ToHost::Ready(VERSION, _)) => return Ok(line),
+                Ok(ToHost::Preparing(now)) => hear(now),
+                Ok(_) => return Err(failed("The machine does not answer as it should")),
+                Err(error) if since.elapsed() >= patience => return Err(error),
+                Err(_) => break,
+            }
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
 /// The file that Windows Sandbox is started with.
 fn plan(folder: &str) -> String {
     let folder = folder.replace('&', "&amp;").replace('<', "&lt;");
@@ -507,6 +577,42 @@ mod tests {
         let mut lines = vec![];
         system::script(ASK, &[], MINUTE, |line| lines.push(line.to_owned())).unwrap();
         assert!(lines.iter().all(|line| line.rsplit_once(' ').is_some_and(|(name, state)| !name.is_empty() && state.parse::<u32>().is_ok())), "{lines:?}");
+    }
+
+    /// Both ends of the way to a new machine: it answers while it prepares itself, hangs up, and is ready at the next call.
+    #[test]
+    fn a_machine_that_prepares_itself_says_so() {
+        let door = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        door.set_nonblocking(true).unwrap();
+        let place = door.local_addr().unwrap();
+        let accept = |_| match door.accept() {
+            Ok((call, _)) => call.set_nonblocking(false).map(|()| Some(call)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        };
+        let mut heard = vec![];
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                crate::inside::telling(accept, |tell| for quiet in [5, 60] {
+                    tell(Preparing { is_reading: quiet == 60, processor: 7, disk: 9, quiet, needed: 60 });
+                    std::thread::sleep(Duration::from_millis(1500));
+                });
+                let call = loop {
+                    if let Some(call) = accept(MINUTE).unwrap() { break call }
+                    std::thread::sleep(Duration::from_millis(20));
+                };
+                let (mut ears, mut mouth) = words::over_stream(call).unwrap();
+                mouth.say(&ToHost::Ready(VERSION, "Windows".into())).unwrap();
+                assert_eq!(ears.hear::<words::ToGuest>().unwrap(), words::ToGuest::Bye);
+            });
+            let call = |_| words::over_stream(std::net::TcpStream::connect(place)?);
+            let mut line = until_ready(MINUTE, call, |now| heard.push(now)).unwrap();
+            line.1.say(&words::ToGuest::Bye).unwrap();
+        });
+        heard.dedup();
+        assert_eq!(heard.iter().map(|now| (now.quiet, now.is_reading)).collect::<Vec<_>>(), [(5, false), (60, true)]);
+        // One that never gets ready does not keep us forever.
+        assert!(until_ready(Duration::ZERO, |_| Err(failed("nobody")), |_| {}).is_err());
     }
 
     #[test]

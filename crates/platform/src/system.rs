@@ -96,21 +96,32 @@ fn rest() -> Option<[(i64, i64); 2]> {
     Some([(whole(idle), whole(kernel) + whole(user)), (disk.IdleTime, disk.QueryTime)])
 }
 
-/// Waits until Windows has had nothing to do for `calm`, but not longer than `patience`. Tells whether it came to that.
-pub fn wait_for_calm(calm: Duration, patience: Duration) -> bool {
+/// How busy Windows was in the last seconds, in percent, and how long it has been calm.
+#[derive(Debug, Clone, Copy)]
+pub struct Load {
+    pub processor: u8,
+    pub disk: u8,
+    pub calm: Duration,
+}
+
+/// Waits until Windows has had nothing to do for `calm`, but not longer than `patience`. Tells whether it came to that, and `tell` how it is until then.
+pub fn wait_for_calm(calm: Duration, patience: Duration, mut tell: impl FnMut(Load)) -> bool {
     const STEP: Duration = Duration::from_secs(5);
     let (begun, mut since, mut before) = (Instant::now(), Instant::now(), rest());
     while begun.elapsed() < patience {
         std::thread::sleep(STEP.min(calm));
         let now = rest();
-        let is_calm = before.zip(now).is_some_and(|(before, now)| before.iter().zip(now).all(|(before, now)| {
-            let (idle, all) = (now.0 - before.0, now.1 - before.1);
-            all > 0 && idle * 100 >= all * 80
+        let busy = before.zip(now).map_or([100, 100], |(before, now)| [0, 1].map(|part| {
+            let (idle, all) = (now[part].0 - before[part].0, now[part].1 - before[part].1);
+            if all > 0 { 100 - (idle * 100 / all).clamp(0, 100) } else { 100 }
         }));
+        let is_calm = busy.iter().all(|busy| *busy <= 20);
         before = now;
         if !is_calm {
             since = Instant::now();
-        } else if since.elapsed() >= calm {
+        }
+        tell(Load { processor: busy[0] as u8, disk: busy[1] as u8, calm: since.elapsed() });
+        if is_calm && since.elapsed() >= calm {
             return true;
         }
     }
@@ -220,8 +231,10 @@ mod tests {
             assert!(all > 0 && idle >= 0 && idle <= all + all / 5, "{idle} of {all}");
         }
         let begun = Instant::now();
-        assert!(!wait_for_calm(Duration::from_secs(1), Duration::ZERO));
-        wait_for_calm(Duration::from_millis(200), Duration::from_secs(1));
+        assert!(!wait_for_calm(Duration::from_secs(1), Duration::ZERO, |_| {}));
+        let mut said = vec![];
+        wait_for_calm(Duration::from_millis(200), Duration::from_secs(1), |load| said.push(load));
+        assert!(!said.is_empty() && said.iter().all(|load| load.processor <= 100 && load.disk <= 100), "{said:?}");
         assert!(begun.elapsed() < Duration::from_secs(3));
     }
 

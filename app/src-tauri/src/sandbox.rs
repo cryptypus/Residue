@@ -8,7 +8,8 @@ use residue_sandbox::{
     guest::{self, Inside},
     host::{self, Live, Sample, Stage},
     arrival::{self, Arrival, Arriving, Origin},
-    machine::{Machines, Making, Part, Pretend, Sandboxes},
+    machine::{Machines, Part, Pretend, Sandboxes},
+    progress::Making,
     words::{self, Ears, Mouth, Options, State, ToGuest},
 };
 use sha2::{Digest, Sha256};

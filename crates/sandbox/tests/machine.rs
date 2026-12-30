@@ -198,7 +198,24 @@ fn the_real_machine_works() {
     for name in ask("RSTEST_STEPS").split(',') {
         println!("{name} …");
         let begun = Instant::now();
-        let result = step(&place, name);
+        let is_over = std::sync::atomic::AtomicBool::new(false);
+        let result = thread::scope(|scope| {
+            // What a person sees meanwhile.
+            scope.spawn(|| {
+                let mut last = (0, String::new());
+                while !is_over.load(std::sync::atomic::Ordering::Relaxed) {
+                    let now = place.machines.making();
+                    if now.is_busy && (last.0 != now.percent || last.1 != now.step) {
+                        println!("  {:>5} s {:>3} % {}: {}", now.seconds, now.percent, now.step, now.detail);
+                        last = (now.percent, now.step);
+                    }
+                    thread::sleep(Duration::from_secs(1));
+                }
+            });
+            let result = step(&place, name);
+            is_over.store(true, std::sync::atomic::Ordering::Relaxed);
+            result
+        });
         println!("{name}: {} in {:?}", result.as_ref().map_or_else(|why| format!("FAILED: {why}"), |()| "ok".into()), begun.elapsed());
         if let Err(why) = result {
             failed.push(format!("{name}: {why}"));

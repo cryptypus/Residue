@@ -40,9 +40,12 @@ pub fn pack(setup: &Setup, rules: &Rules, id: &str, to: &Path) -> io::Result<()>
     zip.finish()?.sync_all()
 }
 
-/// The same, but nothing is left if it does not work.
+/// The same, but it only gets its name when it is whole. If it does not work, nothing is left and an older file stays.
 pub fn save(setup: &Setup, rules: &Rules, id: &str, to: &Path) -> io::Result<()> {
-    pack(setup, rules, id, to).inspect_err(|_| drop(fs::remove_file(to)))
+    let mut part = to.as_os_str().to_owned();
+    part.push(".part");
+    let part = Path::new(&part);
+    pack(setup, rules, id, part).and_then(|()| fs::rename(part, to)).inspect_err(|_| drop(fs::remove_file(part)))
 }
 
 #[cfg(test)]

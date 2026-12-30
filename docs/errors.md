@@ -21,7 +21,7 @@ Hyper-V management and VHDX mounting require elevation.
 - Pick a drive with more space under **Settings -> Sandbox**.
 
 ### `The folder is not empty`
-- Residue only creates a machine inside an empty folder so it never touches existing files. Pick a new or empty folder.
+- Residue only creates a machine inside an empty folder so it never touches existing files. Pick a new or empty folder. What an interrupted setup left there is removed by itself.
 
 ### `The Windows image is damaged. Download it again` / `There is no Windows in this image`
 - The ISO failed verification or does not contain `sources\install.wim` or `sources\install.esd`.

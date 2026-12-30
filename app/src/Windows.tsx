@@ -2,9 +2,9 @@ import { ExternalLink, FolderOpen } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api';
 import { arriving, refreshArriving, share } from './arrival';
+import { Making } from './Making';
 import { remember, useStore } from './store';
 import { open } from './tabs';
-import type { Making } from './types/Making';
 import type { Part } from './types/Part';
 import type { Sandboxes } from './types/Sandboxes';
 import { Button, Check, Choice } from './ui';
@@ -48,7 +48,7 @@ export function useWindows(onError: (problem: unknown) => void): WindowsForm {
       await api.set_up({ image: form.from === 'own' ? form.image : null, folder: form.folder, agreed: form.agreed, mode: form.from });
       remember('sandboxWaits', true);
       await refreshArriving();
-      if (form.from === 'load' || form.from === 'normal') open({ kind: 'download' }, true);
+      open({ kind: 'download' }, true);
     },
   };
 }
@@ -85,15 +85,8 @@ export function WindowsFields({ form, onError }: { form: WindowsForm; onError: (
 
 /** How far it is, and what can be done about it. */
 export function Arrives({ there, onError }: { there: Sandboxes | null; onError: (problem: unknown) => void }) {
-  const now = useStore(arriving), [making, setMaking] = useState<Making | null>(null), isMaking = now.step === 'making';
+  const now = useStore(arriving);
   const [isSure, setIsSure] = useState(false);
-  useEffect(() => {
-    if (!isMaking) return;
-    const look = (): void => void api.making().then(setMaking, () => {});
-    look();
-    const timer = setInterval(look, 1000);
-    return () => clearInterval(timer);
-  }, [isMaking]);
   const act = (work: Promise<void>): void => { setIsSure(false); work.catch(onError).finally(() => void refreshArriving()); };
   const pickSaved = (): void => { void api.pick_image().then(image => { if (image) act(api.use_downloaded_image({ image })); }, onError); };
   if (now.step === 'none') return null;
@@ -112,7 +105,7 @@ export function Arrives({ there, onError }: { there: Sandboxes | null; onError: 
         <div className="flex gap-2">{now.step === 'paused' ? <Button look="main" onClick={() => act(api.go_on_with_setup())}>Go on</Button> : <Button onClick={() => act(api.pause_setup())}>Pause</Button>}{cancel}</div></>}
       {now.step === 'ready' && <><p className="font-semibold">Windows is here</p>
         <div className="flex flex-wrap items-center gap-2">{there?.hyperV === 'on' ? there.needsAdministrator ? <><span className="text-quiet">Making the machine needs administrator rights.</span><Button look="main" onClick={() => void api.restart_as_administrator().catch(onError)}>Restart as administrator</Button></> : <Button look="main" onClick={() => act(api.go_on_with_setup())}>Make the machine</Button> : <span className="text-quiet">Hyper-V has to be on first.</span>}{cancel}</div></>}
-      {isMaking && <p role="status" className="flex items-center gap-2"><span aria-hidden className="pulse size-2 rounded-full bg-accent" />{making?.step || 'Making the machine'}…</p>}
+      {now.step === 'making' && <Making title="Making the machine" />}
       {now.step === 'failed' && <><p role="alert" className="text-warn">{now.error}</p><div className="flex gap-2"><Button look="main" onClick={() => act(api.go_on_with_setup())}>Try again</Button>{cancel}</div></>}
     </div>
   );

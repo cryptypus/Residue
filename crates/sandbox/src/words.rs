@@ -187,6 +187,21 @@ pub enum ToHost {
     Piece(Vec<u8>),
     Done,
     Failed(String),
+    /// It is not ready yet. Only while it is made, and then it hangs up and waits for the next call.
+    Preparing(Preparing),
+}
+
+/// What the machine does before it is ready.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preparing {
+    /// It is quiet, and is being read.
+    pub is_reading: bool,
+    /// Percent.
+    pub processor: u8,
+    pub disk: u8,
+    /// Seconds without much to do, and how many are needed.
+    pub quiet: u32,
+    pub needed: u32,
 }
 
 pub struct Ears(Box<dyn Read + Send>);

@@ -32,7 +32,7 @@ try {
       await main.getByLabel('Decrypt HTTPS').uncheck(); await main.getByLabel('Speed').fill('5000'); await main.getByLabel('Blocked').fill('smtp\nexample.com'); await go('Next');
       await title('Run duration'); assert.equal(await main.getByRole('radio', { name: '10 min' }).getAttribute('aria-checked'), 'true'); await main.getByLabel('Click through installers').uncheck(); await go('Next');
       await title('What do they find in there?'); await main.getByLabel('Wallets').uncheck(); await main.getByLabel('Region').selectOption('de-DE'); await go('Back'); await go('Next'); assert.equal(await main.getByLabel('Region').inputValue(), 'de-DE'); await go('Next');
-      await title('Your settings are saved'); await main.getByText('Downloading Windows').waitFor();
+      await title('Your settings are saved'); await main.getByText('Downloading in browser', { exact: true }).filter({ visible: true }).waitFor();
       for (const text of ['Real, 2 blocked', '10 minutes', 'Left alone', 'Documents, Browser passwords, Keys, Accounts', 'Germany']) await main.getByText(text, { exact: true }).waitFor();
       await main.getByRole('button', { name: 'Change time' }).click(); await title('Run duration'); await main.getByRole('radio', { name: 'Ready' }).click();
       await one.arrive(); await title('Your sandbox is ready');
@@ -72,7 +72,7 @@ try {
       // Restarted in between, it goes on from here.
       await page.reload(); await title('Set up a sandbox?'); await form.getByLabel(/licence terms/).check();
       await next(); await title('How thorough should a run be?'); await form.getByRole('button', { name: /^Quick/ }).click(); await next(); await title('Which internet do files see?'); await form.getByRole('button', { name: /^Off/ }).click(); await next(); await next(); await title('What do they find in there?'); await next();
-      await title('All set'); await form.getByText(/on its way, \d+%/).waitFor(); await next();
+      await title('All set'); await form.getByText(/^Waiting for Windows download/).waitFor(); await next();
       await page.getByRole('navigation', { name: 'Pages' }).waitFor(); assert.equal(await form.count(), 0); assert.deepEqual([await kept('onboarded'), await kept('sandboxSet'), await kept('restore'), (await kept('sandbox')).seconds, (await kept('sandbox')).network], [true, true, false, 30, 'off']);
       await arrive(); await page.waitForTimeout(1500); assert.equal(await page.getByText('Set up your sandbox').count(), 0, 'it was asked already');
       await page.reload(); await page.getByRole('navigation', { name: 'Pages' }).waitFor(); assert.equal(await form.count(), 0, 'asked once');

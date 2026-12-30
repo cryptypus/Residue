@@ -18,9 +18,11 @@ const view = name => main.getByRole('radio', { name }).filter({ visible: true })
 try {
   await page.goto(url);
   await side.waitFor();
-  assert.equal(await data('panels'), 'apart', 'Studio comes first');
-  // Tabs and pages.
+  assert.equal(await data('panels'), 'joined', 'Workbench comes first');
+  // Tabs and pages, in Studio.
   await page.getByRole('list', { name: 'Running apps' }).getByRole('button', { name: /Notepad\+\+/ }).click();
+  await key('Alt+2');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('look'))?.layout === 'studio');
   await main.getByRole('region', { name: 'Overview' }).waitFor();
   await key('Control+o'); await count('[data-tab]', 2);
   await key('Control+n'); await count('[data-tab]', 3);
@@ -58,7 +60,7 @@ try {
   const grip = page.getByRole('separator', { name: 'Width of the list' }), box = await grip.boundingBox();
   await page.mouse.move(box.x + 2, 400); await page.mouse.down(); await page.mouse.move(box.x + 82, 400, { steps: 4 }); await page.mouse.up();
   assert.ok(Math.abs((await side.boundingBox()).width - 320) < 4);
-  await grip.focus(); await key('ArrowLeft'); assert.ok(Math.abs((await side.boundingBox()).width - 300) < 4);
+  await grip.focus(); await key('ArrowLeft'); assert.ok(Math.abs((await side.boundingBox()).width - 296) < 4);
   // Shortcuts of one's own.
   await key('Control+,'); await view('Shortcuts').click();
   const row = name => main.getByRole('button', { name: new RegExp(`^${name}: `) });

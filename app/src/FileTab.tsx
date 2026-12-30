@@ -24,7 +24,7 @@ function viewsOf(report: Report, counts: Counts): { value: View; text: string; c
   const isProgram = report.family === 'program' || report.facts.some(fact => fact.name === 'Class');
   return [
     [{ value: 'about', text: 'About' }, ...some('contents', report.family === 'installer' ? 'Installs' : 'Contains'), ...some('installs', 'Creates'), ...some('clues', 'Extracted')],
-    [...(isProgram ? [{ value: 'functions' as const, text: 'Functions' }, { value: 'compare' as const, text: 'Compare' }] : []), ...some('sections', 'Sections'), ...some('imports', 'Imports'), ...some('exports', 'Exports'), ...some('resources', 'Resources')],
+    [...(isProgram ? [{ value: 'functions' as const, text: 'Disassembly' }, { value: 'compare' as const, text: 'Compare' }] : []), ...some('sections', 'Sections'), ...some('imports', 'Imports'), ...some('exports', 'Exports'), ...some('resources', 'Resources')],
     [...(report.family === 'script' || report.family === 'text' ? [{ value: 'rows' as const, text: 'Text' }] : [{ value: 'texts' as const, text: 'Strings' }]), { value: 'bytes', text: 'Bytes' }],
     [...some('urls', 'URLs'), ...some('addresses', 'IPs'), ...some('keys', 'Keys'), ...some('paths', 'Paths')],
   ].filter(group => group.length > 0) as { value: View; text: string; count?: number }[][];

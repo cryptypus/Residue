@@ -130,7 +130,8 @@ try {
     const views = page.getByRole('radiogroup', { name: 'View' }).filter({ visible: true }), look = name => views.getByRole('radio', { name }).click();
     await look(/Sections/);
     await main.getByText('.text', { exact: true }).waitFor();
-    await look(/Functions/);
+    await look(/Disassembly/);
+    await page.getByRole('complementary', { name: 'Function' }).getByRole('heading', { name: 'entry' }).waitFor({ timeout: 30_000 });
     await main.getByText(/^(sub_|main|entry|start)/i).first().click({ timeout: 30_000 });
     const own = page.getByRole('complementary', { name: 'Function' });
     await own.getByRole('region', { name: 'Instructions' }).getByText(/^(push|sub|mov) /).first().waitFor();
@@ -256,7 +257,7 @@ try {
     await shoot(page, 'memory');
     // A piece opens like a file.
     await main.getByRole('cell', { name: 'Program', exact: true }).first().click();
-    await main.getByRole('radio', { name: /Functions/ }).click();
+    await main.getByRole('radio', { name: /Disassembly/ }).click();
     await main.getByText(/^(sub_|entry|start|[A-Z]\w+)/).first().waitFor({ timeout: 30_000 });
     await shoot(page, 'memory-file');
     // What was watched can be kept, like everything else.

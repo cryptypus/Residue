@@ -252,4 +252,10 @@ fn reports_of_the_sandbox_have_its_files_and_screens() {
     let mut text = String::new();
     std::io::Read::read_to_string(&mut zip.by_name_decrypt("dropped/0 a.dll", residue_engine::package::PASSWORD.as_bytes()).unwrap(), &mut text).unwrap();
     assert_eq!(text, "abc");
+    // One that cannot be made leaves the older one alone, and nothing half done next to it.
+    drop(zip);
+    let before = fs::read(&to).unwrap();
+    assert!(residue_engine::package::save(&place.setup, &rules, "1-0", &to).is_err());
+    assert_eq!(fs::read(&to).unwrap(), before);
+    assert!(!place.folder.join("all.zip.part").exists());
 }

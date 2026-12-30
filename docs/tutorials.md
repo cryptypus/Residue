@@ -15,7 +15,7 @@ Residue creates and manages a dedicated Hyper-V virtual machine with its own vir
    - **Own image:** select an existing Windows 10/11 `.iso` on your PC.
 4. Pick a destination folder on a drive with at least **40 GB** free (**49 GB** when downloading). SSD storage is strongly recommended.
 5. Accept Microsoft's licence terms and click **Set up**.
-6. Wait for first-time provisioning to complete: Residue unpacks Windows, configures unattended login, installs its guest tools, waits for Windows background tasks to settle, takes a clean baseline, and saves the **Ready** checkpoint.
+6. Watch how far it is, in percent and step by step, under **Settings -> Sandbox** or by clicking the status at the top. An SSD takes about 15 minutes, a hard disk an hour or more. Residue unpacks Windows, configures unattended login, installs its guest tools, waits for Windows background tasks to settle, takes a clean baseline, and saves the **Ready** checkpoint.
    - This cold setup happens once (and again only when you click **Update** after a Residue upgrade).
    - Every normal sandbox run resumes directly from the saved **Ready** checkpoint and turns the VM off when finished, freeing all VM RAM immediately.
 
@@ -26,8 +26,8 @@ Residue creates and manages a dedicated Hyper-V virtual machine with its own vir
 3. Use the view list on the left to inspect:
    - **About:** file type, size, hashes (SHA-256), digital signature status.
    - **Extracted:** automatically detected wallets, servers, Tor addresses, bot tokens, email addresses, and ransom notes.
-   - **Functions & Compare:** disassembly, control-flow **Graph**, and function similarity comparison against another binary.
-   - **Sections / Imports / Exports / Resources / Strings / Bytes:** PE structure, hex search (`4d 5a` or `0x100`), and extracted URLs, IPs, registry keys, and paths.
+   - **Disassembly & Compare:** starts at the program's entry point. Click any function or call to follow it. List or control-flow **Graph**, and function similarity comparison against another binary.
+   - **Sections / Imports / Exports / Resources / Strings / Bytes:** PE structure, all bytes on one page with a mini map to scroll, hex search (`4d 5a` or `0x100`), and extracted URLs, IPs, registry keys, and paths.
    - **Contains:** click any nested archive, installer, script, macro, PDF, .NET, Java, Python, or Electron file to open it in its own tab.
 4. Every table supports instant search, column filters, inline charts, column resizing, copy, and export without row limits.
 

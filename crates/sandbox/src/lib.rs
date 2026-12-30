@@ -8,4 +8,5 @@ pub mod host;
 pub mod inside;
 pub mod machine;
 pub mod net;
+pub mod progress;
 pub mod words;

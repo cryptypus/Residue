@@ -33,8 +33,31 @@ function Copy-Tools($windows) {
     foreach ($file in $env:RESIDUE_TOOLS -split '\|') { Copy-Item -LiteralPath $file $to -Force }
 }
 
+# Unpacks an image and says how far it is. Only a second PowerShell in here can be asked while it works.
+function Expand-Image($image, $index, $to) {
+    $shell = [PowerShell]::Create()
+    try {
+        $null = $shell.AddCommand('Expand-WindowsImage').AddParameter('ImagePath', $image).AddParameter('Index', $index).AddParameter('ApplyPath', $to).AddParameter('ErrorAction', 'Stop')
+        $work = $shell.BeginInvoke()
+        $last = -1
+        while (-not $work.AsyncWaitHandle.WaitOne(1000)) {
+            $all = $shell.Streams.Progress
+            $share = if ($all.Count) { $all[$all.Count - 1].PercentComplete } else { -1 }
+            if ($share -gt $last) { $last = $share; Say "share:$share" }
+        }
+        $null = $shell.EndInvoke($work)
+    }
+    catch {
+        # Damaged data, or a checksum that does not fit.
+        for ($why = $_.Exception; $why; $why = $why.InnerException) { if ($why.HResult -in -2147023504, -2147024883, -2147024873) { throw 'The Windows image is damaged. Download it again' }; $first = $why }
+        throw $first
+    }
+    finally { $shell.Dispose() }
+}
+
 # A new disk with a Windows that has never started.
 function New-Windows($path, $image, $index) {
+    Say 'step:disk'
     New-VHD -Path $path -SizeBytes 80GB -Dynamic | Out-Null
     try {
         $number = (Mount-VHD -Path $path -NoDriveLetter -PassThru | Get-Disk).Number
@@ -45,12 +68,8 @@ function New-Windows($path, $image, $index) {
             $main | Format-Volume -FileSystem NTFS -NewFileSystemLabel Windows -Confirm:$false | Out-Null
             $place = New-Item -ItemType Directory -Force (Join-Path $folder 'mount-main')
             $main | Add-PartitionAccessPath -AccessPath $place.FullName
-            try { Expand-WindowsImage -ImagePath $image -Index $index -ApplyPath $place.FullName | Out-Null }
-            catch {
-                # Damaged data, or a checksum that does not fit.
-                if ($_.Exception.HResult -in -2147023504, -2147024883, -2147024873) { throw 'The Windows image is damaged. Download it again' }
-                throw
-            }
+            Say 'step:unpack'
+            Expand-Image $image $index $place.FullName
             $main | Remove-PartitionAccessPath -AccessPath $place.FullName
         }
         finally {
@@ -70,8 +89,20 @@ function Write-Boot($windows, $to) {
 
 switch ($env:RESIDUE_DO) {
     'disk' {
-        # What an attempt that was cut off left behind.
-        if (Test-Path -LiteralPath $folder) { Clear-Mounts }
+        # What an attempt that was cut off left behind. Only with our marker, only what we make there, and never the disk of a machine.
+        if (Test-Path -LiteralPath $folder) {
+            $rest = @(Get-ChildItem -LiteralPath $folder -Force | Where-Object Name -notin $marker, 'windows.vhdx', 'mount-boot', 'mount-main')
+            $isUsed = Get-VM | Get-VMHardDiskDrive | Where-Object { $_.Path -like "$([WildcardPattern]::Escape($folder))\*" }
+            if ((Test-Path -LiteralPath (Join-Path $folder $marker)) -and -not $rest -and -not $isUsed) {
+                if (Test-Path -LiteralPath $disk) {
+                    if ((Get-VHD -Path $disk).Attached) { Dismount-VHD -Path $disk }
+                    Clear-Mounts
+                    Remove-Item -LiteralPath $disk -Force
+                }
+                Remove-Item -LiteralPath (Join-Path $folder $marker) -Force
+            }
+            Clear-Mounts
+        }
         if (Test-Path -LiteralPath $folder) { if (Get-ChildItem -LiteralPath $folder -Force | Select-Object -First 1) { throw 'The folder is not empty' } }
         New-Item -ItemType Directory -Force $folder | Out-Null
         Set-Content -LiteralPath (Join-Path $folder $marker) 'Made by Residue. Remove it in the settings of Residue.'
@@ -83,10 +114,12 @@ switch ($env:RESIDUE_DO) {
             $all = @(Get-WindowsImage -ImagePath $file)
             $one = @($all | Where-Object { $_.ImageName -match '^Windows 1\d Pro$' }) + $all | Select-Object -First 1
             Say "windows:$($one.ImageName)"
+            Say "size:$((Get-WindowsImage -ImagePath $file -Index $one.ImageIndex).ImageSize)"
             # Only tests keep an unpacked Windows, so that not every try takes so long.
             $base = $env:RESIDUE_BASE
             $unpacked = if ($base) { $base } else { $disk }
             if (-not (Test-Path -LiteralPath $unpacked)) { New-Windows $unpacked $file $one.ImageIndex }
+            Say 'step:boot'
             if ($base) { New-VHD -Path $disk -ParentPath $base -Differencing | Out-Null }
             $number = (Mount-VHD -Path $disk -NoDriveLetter -PassThru | Get-Disk).Number
             try {
@@ -158,6 +191,14 @@ switch ($env:RESIDUE_DO) {
         }
     }
     'end' { Off }
+    # Tells how the machine is, for as long as somebody wants to know.
+    'follow' {
+        while ((Test-Path -LiteralPath $env:RESIDUE_WATCHED) -and (Get-Process -Id $env:RESIDUE_PROCESS -ErrorAction SilentlyContinue)) {
+            $vm = Machine
+            Say "up $($vm.State) $([int]$vm.Uptime.TotalSeconds) $($vm.CPUUsage)"
+            Start-Sleep 3
+        }
+    }
     'update' {
         Off
         $vm = Machine

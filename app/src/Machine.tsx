@@ -2,6 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { api } from './api';
 import { arriving } from './arrival';
+import { Making } from './Making';
 import { useStore } from './store';
 import { open } from './tabs';
 import type { Machine as One } from './types/Machine';
@@ -45,7 +46,7 @@ function Row({ machine, canChange, onDone, onError }: { machine: One; canChange:
   return (
     <li className="card flex flex-wrap items-center gap-x-4 gap-y-2"><div className="min-w-48 flex-1"><span className="block font-medium">{machine.windows || machine.name}</span><span className="copy block truncate text-small text-quiet">{machine.folder}, {moment(machine.made)}</span>
       {machine.isExpired && <span className="block text-small text-warn">This Windows has expired. Delete it and add a new one</span>}{!machine.isReady && <span className="block text-small text-warn">Not finished</span>}</div>
-      {doing ? <span role="status" className="flex items-center gap-2"><span aria-hidden className="pulse size-2 rounded-full bg-accent" />{doing}</span> : canChange && (isAsking ? <span className="flex gap-2"><Button autoFocus onClick={() => work('Deleting…', api.remove_machine({ id: machine.id }))}>Delete the machine</Button><Button look="quiet" onClick={() => setAsking(false)}>Keep</Button></span>
-        : <span className="flex gap-2">{machine.isOutdated && <Button look="main" onClick={() => work('Updating…', api.update_machine({ id: machine.id }))}>Update</Button>}<Button onClick={() => setAsking(true)}>Delete…</Button></span>)}</li>
+      {doing ? <Making title={doing} /> : canChange && (isAsking ? <span className="flex gap-2"><Button autoFocus onClick={() => work('Deleting', api.remove_machine({ id: machine.id }))}>Delete the machine</Button><Button look="quiet" onClick={() => setAsking(false)}>Keep</Button></span>
+        : <span className="flex gap-2">{machine.isOutdated && <Button look="main" onClick={() => work('Updating', api.update_machine({ id: machine.id }))}>Update</Button>}<Button onClick={() => setAsking(true)}>Delete…</Button></span>)}</li>
   );
 }

@@ -19,6 +19,17 @@ const ways: Record<Way, { text: string; dash?: string }> = { always: { text: '' 
 export function Functions({ at, source, name, isOn }: { at: At; source: string; name: string; isOn: boolean }) {
   const [way, setWay] = useState<number[]>([]);
   const address = way.at(-1);
+  // Starts where the program does, if there is room for both.
+  useEffect(() => {
+    if (!matchMedia('(min-width: 64rem)').matches) return;
+    let isOver = false;
+    const look = (search: string): Promise<Own[]> => api.page({ source, list: 'functions', query: { search, filters: [], sort: null, descending: false, start: 0 } }).then(page => page.rows.map(row => row.data as Own));
+    void (async () => {
+      const first = (await look('entry')).find(own => own.name === 'entry') ?? (await look(''))[0];
+      if (first && !isOver) setWay(way => way.length ? way : [first.address]);
+    })().catch(() => { /* The list says what is wrong. */ });
+    return () => { isOver = true; };
+  }, [source]);
   return <Table source={source} list="functions" name={name} columns={functions} isOn={isOn} onOpen={(_, own: Own) => setWay([own.address])}
     aside={address !== undefined && <Instructions key={address} at={at} address={address} onGo={next => setWay([...way, next])} onBack={way.length > 1 ? () => setWay(way.slice(0, -1)) : undefined} onClose={() => setWay([])} />} />;
 }

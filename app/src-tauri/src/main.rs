@@ -672,7 +672,7 @@ fn main() {
                             warned_ram = false;
                         }
                         let tip = if making.is_busy && !making.step.is_empty() {
-                            format!("Residue — {}", making.step)
+                            format!("Residue — {} % {}", making.percent, making.step)
                         } else {
                             match now.step {
                                 Step::Loading if now.all > 0 => format!("Residue — Downloading Windows {}%", (now.done.saturating_mul(100) / now.all).min(100)),
