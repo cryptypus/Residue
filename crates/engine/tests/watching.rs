@@ -137,6 +137,30 @@ fn unpacked_32_bit_code_is_found_in_memory() {
     unpacked(&place_of(env::temp_dir(), "unpack32", "RSTest_Sample32.exe"), "code32");
 }
 
+#[test]
+fn reading_memory_is_told_until_it_is_done() {
+    let place = place("reading");
+    place.watching.launch("one", &place.program, "wait").unwrap();
+    let is_reading = || place.watching.so_far("one").unwrap().1.is_reading_memory;
+    assert!(!is_reading());
+    place.watching.look_at_memory("one").unwrap();
+    let timeline = place.watching.timeline("one").unwrap();
+    let begun = std::time::Instant::now();
+    // It is said all the time until something was taken, and until that is searched.
+    while !timeline.has_unread_memory() {
+        assert!(is_reading() && begun.elapsed().as_secs() < 7, "{:?}", begun.elapsed());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(is_reading());
+    timeline.read_memory(&[]);
+    while is_reading() {
+        timeline.read_memory(&[]);
+        assert!(begun.elapsed().as_secs() < 15);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    place.watching.stop("one").unwrap();
+}
+
 fn unpacked(place: &Place, ending: &str) {
     // The program in it is one of our own files that has nothing to do with the sample.
     fs::copy(target().join("residue-probe32.dll"), place.root.join("RSTest_inlay.bin")).unwrap();

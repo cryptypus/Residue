@@ -26,6 +26,14 @@ export function WatchTab({ id, path, name, isFresh, isOn, about }: { id: string;
     setStage('ended');
     try { const last = await api.stop({ source: id }); if (last) setNow(last); } catch (problem) { setError(textOf(problem)); }
   }, [id]);
+  // The command only asks for it. The watch says when it is done.
+  const [isAsked, setAsked] = useState(false);
+  const isReading = isAsked || now?.progress?.isReadingMemory === true;
+  const readMemory = async (): Promise<void> => {
+    setAsked(true);
+    try { await api.read_memory({ source: id }); const seen = await api.seen({ source: id }); if (seen) setNow(seen); } catch (problem) { setError(textOf(problem)); }
+    setAsked(false);
+  };
   const keep = async (): Promise<void> => {
     try { const made = await api.keep({ source: id, name }); changed(); open({ kind: 'recording', recording: made.id, name: made.name }); } catch (problem) { setError(textOf(problem)); }
   };
@@ -54,8 +62,8 @@ export function WatchTab({ id, path, name, isFresh, isOn, about }: { id: string;
       <Head icon={<AppIcon path={path} className="size-9" />} title={name} hint={<span role="status" className="flex items-center gap-2">{stage === 'watching' ? <><span aria-hidden className="size-2 rounded-full bg-accent" />Watching {time}</> : stage === 'starting' ? 'Starting…' : stage === 'ended' ? `Stopped after ${time}` : 'Not watched'}</span>}>
         <Button icon={FileSearch} onClick={() => open({ kind: 'file', path })}>Analyze</Button>
         {(stage === 'idle' || stage === 'ended') && <Button icon={Box} onClick={() => open({ kind: 'sandbox', path, name: path.split('\\').pop()! })}>Run in sandbox</Button>}
-        {stage === 'watching' && <Button icon={MemoryStick} onClick={() => void api.read_memory({ source: id }).catch(problem => setError(textOf(problem)))}>Read memory</Button>}
-        {now && stage === 'ended' && <Button icon={CircleDot} onClick={() => void keep()}>Keep recording</Button>}
+        {stage === 'watching' && <Button icon={MemoryStick} disabled={isReading} onClick={() => void readMemory()}>{isReading ? 'Reading memory…' : 'Read memory'}</Button>}
+        {now && stage === 'ended' && <Button icon={CircleDot} onClick={() => void keep()}>Save recording</Button>}
         {stage === 'watching' || stage === 'starting' ? <Button look="main" icon={Square} disabled={stage === 'starting'} onClick={() => void stop()}>Stop</Button>
           : isRunning ? <Button look="main" icon={Activity} onClick={() => void start('join')}>Watch</Button> : <Button look="main" icon={Play} onClick={() => void start('launch')}>Start and watch</Button>}
       </Head>

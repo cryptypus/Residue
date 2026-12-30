@@ -308,6 +308,11 @@ impl Timeline {
         self.memory.lock().is_ok_and(|store| !store.unread.is_empty())
     }
 
+    /// Whether something that was taken is not searched to its end yet.
+    pub fn is_searching_memory(&self) -> bool {
+        self.has_unread_memory() || self.reading.try_lock().is_err()
+    }
+
     /// Searches what was taken, in the isolated reader.
     pub fn read_memory(&self, rules: &[(String, String)]) {
         // The next one waits, so that everything is done when it returns.

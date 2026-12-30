@@ -350,13 +350,18 @@ impl Collector {
         for (index, is_whole) in std::mem::take(&mut self.looks.waiting) {
             self.look(index, is_whole, None);
         }
-        let is_wanted = self.watched.wants_memory.swap(false, Relaxed);
+        let is_wanted = self.watched.wants_memory.load(Relaxed);
         for index in 0..self.followed.len() {
             let followed = &self.followed[index];
             let is_due = followed.looks < MOST && followed.suspicion.is_some_and(|since| since.elapsed() > PAUSE * (followed.looks as u32 + 1));
             if (is_wanted || is_due) && !followed.has_ended {
                 self.look(index, is_wanted, None);
             }
+        }
+        // In this order, so that it never seems to be done in between.
+        self.watched.is_reading.store(!self.looks.running.is_empty() || !self.looks.waiting.is_empty(), Relaxed);
+        if is_wanted {
+            self.watched.wants_memory.store(false, Relaxed);
         }
     }
 

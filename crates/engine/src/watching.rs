@@ -86,6 +86,8 @@ pub struct Progress {
     pub is_over: bool,
     /// The disk is almost full, so nothing more is written down.
     pub is_full: bool,
+    /// Memory is being read or searched, or will be in a moment.
+    pub is_reading_memory: bool,
     pub processes: Vec<Participant>,
 }
 
@@ -108,6 +110,8 @@ pub(crate) struct Watched {
     pub(crate) has_ended: AtomicBool,
     /// Somebody wants to see the memory as it is now.
     pub(crate) wants_memory: AtomicBool,
+    /// Some of it is being read right now.
+    pub(crate) is_reading: AtomicBool,
     pub(crate) collector: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -303,6 +307,7 @@ impl Watching {
             has_ended: AtomicBool::new(false),
             plan,
             wants_memory: AtomicBool::new(false),
+            is_reading: AtomicBool::new(false),
             collector: Mutex::default(),
         });
         // In the list before the session begins, so the first events find it.
@@ -352,7 +357,7 @@ impl Watching {
         let timeline = &watched.timeline;
         let seconds = watched.started.elapsed().as_secs() as u32;
         let limit = if watched.plan.seconds > 0 { watched.plan.seconds } else { u32::MAX };
-        let progress = Progress { steps: timeline.len(), lost: timeline.lost(), is_over: watch.is_over() || seconds >= limit, is_full: timeline.is_full(), processes: timeline.processes() };
+        let progress = Progress { steps: timeline.len(), lost: timeline.lost(), is_over: watch.is_over() || seconds >= limit, is_full: timeline.is_full(), is_reading_memory: watched.wants_memory.load(Relaxed) || watched.is_reading.load(Relaxed) || timeline.is_searching_memory(), processes: timeline.processes() };
         Some((watch.so_far(seconds.min(limit), lost), progress))
     }
 

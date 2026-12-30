@@ -8,4 +8,8 @@ export type Progress = { steps: number, lost: number, isOver: boolean,
 /**
  * The disk is almost full, so nothing more is written down.
  */
-isFull: boolean, processes: Array<Participant>, };
+isFull: boolean, 
+/**
+ * Memory is being read or searched, or will be in a moment.
+ */
+isReadingMemory: boolean, processes: Array<Participant>, };

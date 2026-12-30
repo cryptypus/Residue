@@ -29,7 +29,7 @@ Practical ways to use Residue on a Windows PC.
 
 ## 4. Install an app and remove every leftover later
 
-**Situation:** You want to try an installer and be able to wipe everything it added — files, folders, registry keys, scheduled tasks, and services.
+**Situation:** You want to try an installer and be able to wipe everything it added: files, folders, registry keys, scheduled tasks, and services.
 
 1. Open **Record -> New recording**, pick **Installer**, select the installer, and click **Install**.
 2. Finish installing normally, then click **Finish** to save the recording.
@@ -42,7 +42,7 @@ Practical ways to use Residue on a Windows PC.
 
 1. In the **Analyze** side list, pick the running app (or open its `.exe` and click **Watch**).
 2. Start Residue as Administrator if you also want Windows kernel ETW events.
-3. Watch **Overview**, **Timeline**, **Files**, **Registry**, **Network**, **Memory**, and **Findings** live, then click **Keep recording** if you want to save it.
+3. Watch **Overview**, **Timeline**, **Files**, **Registry**, **Network**, **Memory**, and **Findings** live, then click **Save recording** if you want to keep it.
 
 ## 6. Hunt across recordings and compare versions
 

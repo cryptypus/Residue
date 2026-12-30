@@ -169,7 +169,7 @@ Static analysis runs inside a restricted worker process that cannot run the file
 
 - **Automatic first-run sandbox setup:** Residue can turn on Hyper-V, download Windows 11 Enterprise Evaluation (8.2 GB, valid for 90 days) from Microsoft in the background or use your own Windows ISO, configure Wintun networking and HTTPS decryption, and save a clean **Ready** checkpoint.
 - **Cold boot happens once:** creating the machine (or clicking **Update** after upgrading Residue) boots Windows cold and waits for background activity to settle before saving the checkpoint. Normal runs resume directly from that checkpoint and power off afterward, releasing all VM RAM immediately.
-- **Keep unknown files in the sandbox:** never run untrusted files on the host PC — use **Analyze with Residue** (read-only) or **Run in sandbox**. In **Real** network mode, Hyper-V outbound ACLs block access to your local network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local and IPv6).
+- **Keep unknown files in the sandbox:** never run untrusted files on the host PC. Use **Analyze with Residue** (read-only) or **Run in sandbox**. In **Real** network mode, Hyper-V outbound ACLs block access to your local network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local and IPv6).
 - **Windows 11 right-click menu:** **Analyze with Residue** and **Run in sandbox** appear under **Show more options** (`Shift + Right-click`) and can be toggled in **Settings -> General**.
 - **Protected processes:** Windows system processes, antivirus software and kernel anti-cheat games are left alone.
 
@@ -212,7 +212,7 @@ scripts\test-administrator.ps1
 
 ## Privacy
 
-Nothing leaves this PC. The only download is Windows, if you ask for it. Files in the sandbox reach the internet only if you choose **Real**. Contents are read only in files you analyze. A watch is saved only if you click **Keep recording**. Passwords, keys and typed text are masked.
+Nothing leaves this PC. The only download is Windows, if you ask for it. Files in the sandbox reach the internet only if you choose **Real**. Contents are read only in files you analyze. A watch is saved only if you click **Save recording**. Passwords, keys and typed text are masked.
 
 ## Keys
 
