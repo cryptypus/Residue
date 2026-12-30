@@ -2,7 +2,7 @@ import { Activity, Box, CircleDot, FolderOpen, Lock, PackageOpen, PackagePlus, S
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, type Analysis, type At, type Compared, type Found } from './api';
 import { Bytes } from './Bytes';
-import { Functions } from './Code';
+import { Disassembly } from './Code';
 import * as columns from './columns';
 import { running } from './lists';
 import { isScript } from './plans';
@@ -122,7 +122,7 @@ function DeeperView({ at, what, isOn, name }: { at: At; what: Deeper; isOn: bool
   if (error) return <p role="alert" className="px-(--pad) py-4 text-warn">{error}</p>;
   if (!found) return <p className="px-(--pad) py-4 text-quiet">Reading…</p>;
   const own = { source: found.source, name, isOn };
-  return <><Gaps all={found.gaps} />{what === 'functions' ? <Functions at={at} {...own} /> : what === 'texts' ? <Table {...own} list="texts" columns={columns.texts} /> : <Table {...own} list="rows" columns={columns.rows} />}</>;
+  return <><Gaps all={found.gaps} />{what === 'functions' ? <Disassembly at={at} {...own} /> : what === 'texts' ? <Table {...own} list="texts" columns={columns.texts} /> : <Table {...own} list="rows" columns={columns.rows} />}</>;
 }
 
 /** The functions that another program has too. */

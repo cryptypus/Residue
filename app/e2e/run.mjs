@@ -131,14 +131,31 @@ try {
     await look(/Sections/);
     await main.getByText('.text', { exact: true }).waitFor();
     await look(/Disassembly/);
-    await page.getByRole('complementary', { name: 'Function' }).getByRole('heading', { name: 'entry' }).waitFor({ timeout: 30_000 });
-    await main.getByText(/^(sub_|main|entry|start)/i).first().click({ timeout: 30_000 });
-    const own = page.getByRole('complementary', { name: 'Function' });
-    await own.getByRole('region', { name: 'Instructions' }).getByText(/^(push|sub|mov) /).first().waitFor();
+    const code = main.getByRole('region', { name: 'Instructions' }), near = main.getByRole('region', { name: 'Calls' });
+    await code.getByRole('button', { name: 'entry', exact: true }).waitFor({ timeout: 30_000 });
+    await code.getByText(/^(push|sub|mov) /).first().waitFor();
+    // A call leads to its function, and back.
+    await code.getByRole('button', { name: /^call sub_/ }).first().click();
+    await near.getByText('Called by').waitFor();
+    await press('Back', main);
+    await code.press('End');
+    await page.waitForFunction(() => { const map = document.querySelector('[aria-label="Instructions overview"]'); return map.ariaValueNow === map.ariaValueMax && Number(map.ariaValueNow) > 5000; });
+    await main.getByLabel('Function or address').fill('CreateFileW');
+    await page.keyboard.press('Enter');
+    await code.getByText(/CreateFileW/).first().waitFor();
     await shoot(page, 'function');
-    await own.getByRole('radio', { name: 'Graph' }).click();
-    await own.getByRole('list', { name: 'Blocks' }).getByRole('listitem').first().waitFor();
+    await main.getByRole('radio', { name: 'Graph' }).click();
+    await main.locator('[data-drawn]').waitFor();
+    await page.waitForTimeout(1000);
     await shoot(page, 'flow');
+    await main.getByLabel('Function or address').fill('entry');
+    await page.keyboard.press('Enter');
+    await near.getByRole('heading', { name: 'entry' }).waitFor();
+    await page.waitForTimeout(800);
+    await shoot(page, 'flow-near');
+    await press('Pages', main);
+    await main.getByText(/^1 of \d+$/).waitFor();
+    await press('Pages', main);
     await look(/Strings/);
     await main.getByLabel('Search').fill('residue.example');
     await main.getByText(/residue\.example/).first().waitFor();
@@ -262,7 +279,7 @@ try {
     await shoot(page, 'memory-file');
     // What was watched can be kept, like everything else.
     await page.getByRole('navigation', { name: 'Tabs' }).getByRole('button', { name: 'RSTest_Unpacker.exe', exact: true }).nth(1).click();
-    await press('Keep recording', main);
+    await press('Save recording', main);
     await main.getByText(/^Watched \d/).filter({ visible: true }).waitFor();
     await press('Tags and note', main);
     await main.getByRole('textbox', { name: 'Tags' }).filter({ visible: true }).fill('memory, first');

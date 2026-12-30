@@ -2,6 +2,7 @@
 
 use std::{env, fs, net::TcpListener, path::{Path, PathBuf}, time::Duration};
 
+use residue_analyze::code::Wanted;
 use residue_engine::reader::Reader;
 
 struct Place(PathBuf);
@@ -120,11 +121,11 @@ fn files_inside_are_like_files() {
     assert_eq!(whole.matches.iter().map(|found| (found.rule.name.as_str(), found.inside.as_str())).collect::<Vec<_>>(), [("Program", "version.dll")]);
     let (one, other) = (reader.report(&plain, &[], &[]).unwrap().report.unwrap(), reader.report(&packed, &entry.at, &[]).unwrap().report.unwrap());
     assert_eq!((one.sha256 == entry.sha256, &one), (true, &other));
-    let functions = reader.functions(&packed, &entry.at).unwrap().functions;
-    assert_eq!(reader.functions(&plain, &[]).unwrap().functions, functions);
-    let (one, other) = (reader.listing(&plain, &[], functions[0].address).unwrap(), reader.listing(&packed, &entry.at, functions[0].address).unwrap());
-    assert_eq!(one.blocks.len(), other.blocks.len());
-    assert!(reader.listing(&plain, &[], 1).is_err());
+    let code = reader.functions(&packed, &entry.at).unwrap();
+    assert_eq!(reader.functions(&plain, &[]).unwrap(), code);
+    let wanted = vec![Wanted { start: code.functions[0].address, skip: 0, count: 5 }];
+    let first = reader.part(&plain, &[], wanted.clone()).unwrap();
+    assert_eq!((first[0].is_empty(), &first), (false, &reader.part(&packed, &entry.at, wanted).unwrap()));
     assert_eq!(reader.texts(&plain, &[]).unwrap(), reader.texts(&packed, &entry.at).unwrap());
     let (part, all) = reader.bytes(&packed, &entry.at, 16).unwrap();
     assert_eq!((STANDARD.decode(part).unwrap().as_slice(), all), (&library[16..], library.len() as u64));

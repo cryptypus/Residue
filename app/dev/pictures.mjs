@@ -45,10 +45,12 @@ try {
   await page.getByRole('main').getByRole('row', { name: /github/ }).nth(3).waitFor();
   await shoot('file');
   await page.getByRole('radio', { name: /Disassembly/ }).click();
-  await page.getByRole('main').getByLabel('Search').filter({ visible: true }).fill('blocks:>30');
-  await page.getByRole('main').getByRole('row').nth(3).getByRole('cell').nth(1).click({ timeout: 90_000 });
-  await page.getByRole('complementary', { name: 'Function' }).getByRole('radio', { name: 'Graph' }).click();
-  await page.getByRole('list', { name: 'Blocks' }).getByRole('listitem').first().waitFor();
+  await page.getByRole('main').getByRole('button', { name: 'entry', exact: true }).waitFor({ timeout: 90_000 });
+  await page.getByRole('main').getByRole('radio', { name: 'Graph' }).click();
+  await page.locator('[data-drawn]').waitFor({ timeout: 90_000 });
+  await page.getByRole('main').getByLabel('Function or address').fill('CreateFileW');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(3000);
   await shoot('function');
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Apps' }).click();
   await page.getByLabel('Find app').fill(name);

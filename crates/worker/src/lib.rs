@@ -1,6 +1,6 @@
 //! What the app and its isolated reader say to each other: one task, and then one line for each answer.
 
-use residue_analyze::{Clue, Mentions, Report, memory::Inlay, code::{Alike, Code, Listing}, texts::Text};
+use residue_analyze::{Clue, Mentions, Report, memory::Inlay, code::{Alike, Code, Loose, Wanted}, texts::Text};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -28,8 +28,8 @@ pub enum Wish {
     Memory,
     Texts,
     Functions,
-    /// The one at this address.
-    Listing(u64),
+    /// These instructions, once the functions are known.
+    Part(Vec<Wanted>),
     /// How much the first two files have in common.
     Alike,
     Lines,
@@ -58,7 +58,7 @@ pub enum Answer {
     /// False if there are more.
     Texts(Vec<Text>, bool),
     Functions(Code),
-    Listing(Box<Listing>),
+    Part(Vec<Vec<Loose>>),
     Alike(Alike),
     Lines(Vec<String>, bool),
     /// In base64, and how many there are in all.

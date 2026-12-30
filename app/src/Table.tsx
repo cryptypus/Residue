@@ -26,6 +26,8 @@ interface Told<T> {
   fixed?: boolean; opened?: number | null; onOpen?: (index: number, row: T) => void;
   /** Next to the rows. The charts make room for it. */
   aside?: ReactNode;
+  /** Little room, so no charts. */
+  isNarrow?: boolean;
   /** The times are shown somewhere else already. */
   noTimes?: boolean;
   /** What it is searched for at first. */
@@ -34,7 +36,7 @@ interface Told<T> {
 /** One table for everything. The rows stay in the app, and searching, filtering and sorting happen there over all of them. */
 export const Table = <T,>(told: Told<T>) => <Rows key={told.list} {...told} />;
 /** One list only. Another one starts anew, or its columns would meet the rows of the one before. */
-function Rows<T>({ source, list, name, columns, isOn, tick, always = [], checks, actions, left, noTimes = false, fixed = false, opened, onOpen, aside, begin }: Told<T>) {
+function Rows<T>({ source, list, name, columns, isOn, tick, always = [], checks, actions, left, noTimes = false, isNarrow = false, fixed = false, opened, onOpen, aside, begin }: Told<T>) {
   const [search, setSearch] = useState(begin?.search ?? '');
   const [filters, setFilters] = useState<Filter[]>(begin?.filters ?? []);
   const [sort, setSort] = useState<{ id: string; down: boolean } | null>(null);
@@ -96,7 +98,7 @@ function Rows<T>({ source, list, name, columns, isOn, tick, always = [], checks,
   const grows = shown.find(column => column.id === 'target') ?? shown[0];
   const wide = (column: Column<T>): number => widths[column.id] ?? column.width;
   const resize = (id: string, width: number): void => setWidths(now => { const next = { ...now, [id]: Math.max(60, Math.round(width)) }; remember(`widths:${list}`, next); return next; });
-  const hasCharts = Boolean(page?.timeline && page.timeline.bars.length > 1) || facets.some(facet => facet.choices.length > 1);
+  const hasCharts = !isNarrow && (Boolean(page?.timeline && page.timeline.bars.length > 1) || facets.some(facet => facet.choices.length > 1));
 
   const flipCharts = useCallback(() => setCharts(now => { remember('charts', !now); return !now; }), []);
   const commands = useMemo((): Command[] => [

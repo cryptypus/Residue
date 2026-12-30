@@ -96,7 +96,7 @@ async fn pop_out(app: AppHandle, spec: String, title: String, x: Option<i32>, y:
     let built_title = clean_title.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut window = WebviewWindowBuilder::new(&app, &built_label, WebviewUrl::App(url.into()))
-            .title(if built_title.is_empty() { "Residue".into() } else { format!("{built_title} — Residue") })
+            .title(if built_title.is_empty() { "Residue".into() } else { format!("{built_title} - Residue") })
             .background_color(WINDOW_BG)
             .decorations(false).shadow(true).inner_size(1080.0, 720.0).min_inner_size(640.0, 420.0);
         if let Some((wx, wy)) = position {
@@ -265,7 +265,7 @@ async fn recorded(app: AppHandle, id: String) -> Answer<Seen> {
         app.results.keep(&id, Kept::Activity(activity));
         // Older recordings have none.
         let timeline = recordings.timeline(&id).ok().map(Arc::new);
-        let progress = timeline.as_ref().map(|timeline| Short::new(Progress { steps: timeline.len(), lost: timeline.lost(), is_over: true, is_full: false, processes: timeline.processes() }, timeline));
+        let progress = timeline.as_ref().map(|timeline| Short::new(Progress { steps: timeline.len(), lost: timeline.lost(), is_over: true, is_full: false, is_reading_memory: false, processes: timeline.processes() }, timeline));
         if let Some(timeline) = timeline {
             app.results.keep(&steps(&id), Kept::Timeline(timeline));
         }
@@ -405,6 +405,7 @@ struct Short {
     lost: u64,
     is_over: bool,
     is_full: bool,
+    is_reading_memory: bool,
     processes: usize,
     /// Processes without the probe, and the reason for the first of them.
     outside: usize,
@@ -418,7 +419,7 @@ impl Short {
     fn new(progress: Progress, timeline: &Timeline) -> Self {
         let (held, words) = timeline.memory_counts();
         let outside: Vec<&String> = progress.processes.iter().filter(|process| process.id != 0).filter_map(|process| if let Depth::Outside(why) = &process.depth { Some(why) } else { None }).collect();
-        Self { held, words, steps: timeline.len(), lost: progress.lost, is_over: progress.is_over, is_full: progress.is_full, processes: progress.processes.len(), outside: outside.len(), reason: outside.first().map(|why| (*why).clone()) }
+        Self { held, words, steps: timeline.len(), lost: progress.lost, is_over: progress.is_over, is_full: progress.is_full, is_reading_memory: progress.is_reading_memory, processes: progress.processes.len(), outside: outside.len(), reason: outside.first().map(|why| (*why).clone()) }
     }
 }
 
@@ -603,7 +604,7 @@ fn main() {
     builder
         .manage(App { machines: Machines::new(&setup, &folder, sandbox::pretend()), arrival: Arrival::new(&setup, sandbox::origin()), runs: Runs::default(), rules: Rulebook::new(&setup), watching: Watching::new(&setup, &folder), setup, busy: Mutex::new(()), analyses: Default::default(), results: Results::default(), waiting: Mutex::new(asked_for(&words).into_iter().collect()), test_data: test_data.clone() })
         .invoke_handler(tauri::generate_handler![
-            about, progress, recordings, start, program, record, finish, look, recorded, forget, removals, remove, restore, discard, files::analyze, files::deeper, files::listing, files::bytes, files::find, files::compare, files::unlock, pick_files, pick_program, waiting_files, icon, show_path,
+            about, progress, recordings, start, program, record, finish, look, recorded, forget, removals, remove, restore, discard, files::analyze, files::deeper, files::code_rows, files::code_find, files::code_ties, files::code_sheet, files::code_drawn, files::code_steps, files::bytes, files::find, files::compare, files::unlock, pick_files, pick_program, waiting_files, icon, show_path,
             running, watch, launch, read_memory, trust, seen, stop, installed, locations, uninstall, uninstall_by_hand, menu_is_on, set_menu, open_installed_apps, restart_as_administrator,
             pop_out, console_is_on, set_console, console_log,
             rules, set_rules, try_rules, show_rules, results::graph, results::links, results::findings, results::detail, results::page, results::indexes, results::text, results::export, results::save, results::close,
@@ -672,17 +673,17 @@ fn main() {
                             warned_ram = false;
                         }
                         let tip = if making.is_busy && !making.step.is_empty() {
-                            format!("Residue — {} % {}", making.percent, making.step)
+                            format!("Residue: {} % {}", making.percent, making.step)
                         } else {
                             match now.step {
-                                Step::Loading if now.all > 0 => format!("Residue — Downloading Windows {}%", (now.done.saturating_mul(100) / now.all).min(100)),
-                                Step::Loading => "Residue — Downloading Windows".into(),
-                                Step::Waiting if now.done > 0 => format!("Residue — Downloading Windows ({:.1} GB)", now.done as f64 / 1_073_741_824.0),
-                                Step::Waiting => "Residue — Waiting for Windows download".into(),
-                                Step::Paused => "Residue — Windows download paused".into(),
-                                Step::Ready => "Residue — Windows is ready".into(),
-                                Step::Making => "Residue — Making the sandbox machine".into(),
-                                Step::Failed => "Residue — Sandbox setup needs you".into(),
+                                Step::Loading if now.all > 0 => format!("Residue: Downloading Windows {}%", (now.done.saturating_mul(100) / now.all).min(100)),
+                                Step::Loading => "Residue: Downloading Windows".into(),
+                                Step::Waiting if now.done > 0 => format!("Residue: Downloading Windows ({:.1} GB)", now.done as f64 / 1_073_741_824.0),
+                                Step::Waiting => "Residue: Waiting for Windows download".into(),
+                                Step::Paused => "Residue: Windows download paused".into(),
+                                Step::Ready => "Residue: Windows is ready".into(),
+                                Step::Making => "Residue: Making the sandbox machine".into(),
+                                Step::Failed => "Residue: Sandbox setup needs you".into(),
                                 Step::None => "Residue".into(),
                             }
                         };

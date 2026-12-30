@@ -16,7 +16,7 @@ use ts_rs::TS;
 
 use residue_rules::{Entry as Rule, Technique};
 
-use crate::{apps::Installed, asking::{Bundle, Hit}, comparing::Difference, findings::Finding, memory::{Held, Word}, rulebook::Tried, clues::Trace, sandboxed::{Dropped, Request, Run, Touched}, places::Location, plan::Sort, recording::{Item, Listed, Stage}, search::{Pattern, choice_fits, pieces}, timeline::{Depth, Participant, Timeline as Steps}};
+use crate::{apps::Installed, asking::{Bundle, Hit}, comparing::Difference, disassembly::Program, findings::Finding, memory::{Held, Word}, rulebook::Tried, clues::Trace, sandboxed::{Dropped, Request, Run, Touched}, places::Location, plan::Sort, recording::{Item, Listed, Stage}, search::{Pattern, choice_fits, pieces}, timeline::{Depth, Participant, Timeline as Steps}};
 
 pub const PAGE: usize = 200;
 /// A chart or menu with more choices helps nobody. The search still finds the others.
@@ -478,7 +478,7 @@ pub enum Kept {
     Rules(Vec<Rule>),
     Tried(Vec<Tried>),
     Texts(Vec<Text>),
-    Functions(Vec<Function>),
+    Functions(Program),
     Rows(Vec<String>),
     Alike(Vec<Pair>),
     Run(Run),
@@ -575,7 +575,7 @@ impl Kept {
                 vec![("name", text(&resource.name)), ("kind", choice(&resource.kind)), ("format", choice(&resource.content)), ("size", Cell::Number(resource.size)), ("evenness", hundredths(resource.evenness)), ("language", Cell::Choice(vec![resource.language.to_string().into()])), ("offset", hex(resource.place))]
             }),
             (Self::Texts(texts), List::Texts) => reader.read(texts, |own: &Text| vec![("text", text(&own.value)), ("letters", choice(if own.is_wide { "wide" } else { "narrow" })), ("length", Cell::Number(own.value.chars().count() as u64)), ("offset", hex(own.place))]),
-            (Self::Functions(functions), List::Functions) => reader.read(functions, function),
+            (Self::Functions(program), List::Functions) => reader.read(&program.functions, function),
             (Self::Rows(rows), List::Rows) => reader.read(rows, |row| vec![("text", text(row))]),
             (Self::Alike(pairs), List::Alike) => reader.read(pairs, |pair: &Pair| {
                 vec![("name", text(&pair.one.name)), ("other", text(&pair.other.name)), ("alike", Cell::Number(pair.alike.into())), ("size", Cell::Number(pair.one.size)), ("address", hex(pair.one.address)), ("uses", Cell::Choice(pair.one.uses.iter().map(|name| name.as_str().into()).collect()))]

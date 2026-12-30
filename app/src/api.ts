@@ -22,7 +22,13 @@ import type { Run } from './types/Run';
 import type { RunStage } from './types/RunStage';
 import type { RunState } from './types/RunState';
 import type { Sandboxes } from './types/Sandboxes';
-import type { Listing } from './types/Listing';
+import type { Drawn } from './types/Drawn';
+import type { Only } from './types/Only';
+import type { CodePlace } from './types/CodePlace';
+import type { CodeRows } from './types/CodeRows';
+import type { Sheet } from './types/Sheet';
+import type { Step } from './types/Step';
+import type { Ties } from './types/Ties';
 import type { Location } from './types/Location';
 import type { Overview } from './types/Overview';
 import type { Page } from './types/Page';
@@ -45,7 +51,7 @@ export interface Analysis { source: string; report: Report; counts: Counts; isLo
 export interface Verdict { score: number; findings: number; gaps: string[] }
 export interface Chosen { name: string; signature: Signature; signer: string | null; sort: Sort }
 /** `outside`: processes without the probe, and `reason` for the first of them. */
-export interface Progress { steps: number; lost: number; isOver: boolean; isFull: boolean; processes: number; outside: number; reason: string | null; held: number; words: number }
+export interface Progress { steps: number; lost: number; isOver: boolean; isFull: boolean; isReadingMemory: boolean; processes: number; outside: number; reason: string | null; held: number; words: number }
 /** Older recordings have no timeline and so no progress. */
 export interface Seen { overview: Overview; progress: Progress | null }
 export interface Waiting { path: string; what: 'analyze' | 'watch' | 'install' | 'sandbox' }
@@ -72,7 +78,12 @@ export interface Api {
   discard(args: { id: string }): Promise<void>;
   analyze(args: At): Promise<Analysis>;
   deeper(args: At & { what: 'texts' | 'functions' | 'rows' }): Promise<Found>;
-  listing(args: At & { address: number }): Promise<Listing>;
+  code_rows(args: At & { source: string; only: Only; start: number; count: number }): Promise<CodeRows>;
+  code_find(args: At & { source: string; only: Only; text: string; after: number | null }): Promise<CodePlace | null>;
+  code_ties(args: { source: string; function: number }): Promise<Ties | null>;
+  code_sheet(args: { source: string; only: Only }): Promise<Sheet>;
+  code_drawn(args: { source: string; functions: number[] }): Promise<Drawn[]>;
+  code_steps(args: At & { source: string; blocks: [number, number][] }): Promise<Step[][]>;
   bytes(args: At & { from: number }): Promise<{ part: string; all: number }>;
   find(args: At & { from: number; text: string }): Promise<number | null>;
   compare(args: At & { other: string }): Promise<Compared>;
@@ -155,7 +166,7 @@ export interface Api {
 const QUIET = new Set(['progress', 'seen', 'sandbox_now', 'sandbox_screen', 'arriving', 'making', 'icon', 'console_is_on', 'console_log', 'page', 'indexes']);
 function scopeOf(command: string): string {
   if (command.startsWith('sandbox') || ['sandboxes', 'making', 'update_machine', 'remove_machine', 'arriving', 'set_up', 'turn_on_hyper_v', 'check_options', 'run_in_sandbox', 'stop_sandbox', 'save_packets', 'save_all', 'open_windows_download', 'use_downloaded_image'].includes(command)) return 'SANDBOX';
-  if (['analyze', 'deeper', 'listing', 'bytes', 'find', 'compare', 'unlock'].includes(command)) return 'FILE';
+  if (['analyze', 'deeper', 'code_rows', 'code_find', 'code_ties', 'code_sheet', 'code_drawn', 'code_steps', 'bytes', 'find', 'compare', 'unlock'].includes(command)) return 'FILE';
   if (['watch', 'launch', 'read_memory', 'trust', 'stop', 'running', 'detail', 'graph', 'links', 'findings'].includes(command)) return 'WATCH';
   if (['all_recordings', 'recordings', 'record', 'start', 'finish', 'summarize', 'ask', 'compare_runs', 'describe', 'keep', 'moment', 'report', 'forget'].includes(command)) return 'REC';
   if (['installed', 'locations', 'uninstall', 'uninstall_by_hand', 'remove', 'restore', 'discard', 'removals'].includes(command)) return 'APPS';

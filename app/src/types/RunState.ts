@@ -7,4 +7,8 @@ export type RunState = {
 /**
  * 0 means no limit.
  */
-seconds: number, steps: number, lost: number, processes: number, requests: number, clicks: number, };
+seconds: number, steps: number, lost: number, processes: number, requests: number, clicks: number, 
+/**
+ * The program and everything that it started. The machine goes on until somebody ends the run, or its time is up.
+ */
+hasEnded: boolean, };

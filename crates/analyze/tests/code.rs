@@ -1,5 +1,8 @@
+mod common;
+
 use std::{fs, path::Path, time::Instant};
 
+use common::blocks;
 use residue_analyze::code::{self, Way};
 
 fn read(name: &str) -> Vec<u8> {
@@ -15,21 +18,22 @@ fn functions_are_found_in_both_kinds_of_programs() {
         println!("{name}: {} functions in {:?}", code.functions.len(), begun.elapsed());
         assert!(code.functions.len() >= least && code.gaps.is_empty(), "{name}: {} {:?}", code.functions.len(), code.gaps);
         let entry = code.functions.iter().find(|function| function.name == "entry").or_else(|| code.functions.first()).unwrap();
-        let listing = code::listing(&bytes, entry.address).unwrap();
-        assert_eq!(listing.function.blocks as usize, listing.blocks.len());
-        assert!(!listing.blocks[0].steps[0].text.is_empty());
+        assert!(code.outline.is_sound(code.functions.len()));
+        let own = blocks(&bytes, &code, entry.address);
+        assert_eq!(entry.blocks as usize, own.len());
+        assert!(!own[0].steps[0].text.is_empty());
         // Every way leads to a piece that is there.
         let busy = code.functions.iter().max_by_key(|function| function.blocks).unwrap();
-        let listing = code::listing(&bytes, busy.address).unwrap();
-        assert!(listing.blocks.iter().flat_map(|block| &block.next).all(|(_, target)| listing.blocks.iter().any(|block| block.address == *target)));
-        assert!(listing.blocks.iter().any(|block| block.next.iter().any(|(way, _)| *way == Way::Yes)));
+        let own = blocks(&bytes, &code, busy.address);
+        assert!(own.iter().flat_map(|block| &block.next).all(|(_, target)| own.iter().any(|block| block.address == *target)));
+        assert!(own.iter().any(|block| block.next.iter().any(|(way, _)| *way == Way::Yes)));
         // No instruction is in two of them.
-        let mut all: Vec<u64> = listing.blocks.iter().flat_map(|block| &block.steps).map(|step| step.address).collect();
+        let mut all: Vec<u64> = own.iter().flat_map(|block| &block.steps).map(|step| step.address).collect();
         let before = all.len();
         all.sort_unstable();
         all.dedup();
         assert_eq!(before, all.len());
-        println!("{name}: {} has {} blocks, {} cases", busy.name, busy.blocks, listing.blocks.iter().flat_map(|block| &block.next).filter(|(way, _)| *way == Way::Case).count());
+        println!("{name}: {} has {} blocks, {} cases", busy.name, busy.blocks, own.iter().flat_map(|block| &block.next).filter(|(way, _)| *way == Way::Case).count());
     }
 }
 
@@ -38,11 +42,12 @@ fn names_texts_and_callers_are_shown() {
     let bytes = read(r"System32\curl.exe");
     let code = code::functions(&bytes);
     let user = code.functions.iter().find(|function| function.uses.iter().any(|name| name == "CreateFileW") && function.steps > 5).unwrap();
-    let listing = code::listing(&bytes, user.address).unwrap();
-    assert!(listing.blocks.iter().flat_map(|block| &block.steps).any(|step| step.note.as_deref() == Some("CreateFileW")));
+    assert!(blocks(&bytes, &code, user.address).iter().flat_map(|block| &block.steps).any(|step| step.note.as_deref() == Some("CreateFileW")));
     let called = code.functions.iter().filter(|function| function.callers > 0).max_by_key(|function| function.callers).unwrap();
-    assert_eq!(code::listing(&bytes, called.address).unwrap().callers.len(), (called.callers as usize).min(500));
-    assert!(code::listing(&bytes, 7).is_err());
+    let callers = (0..code.functions.len()).filter(|function| code.functions[*function].address != called.address && code.outline.calls(*function).iter().any(|to| code.functions[*to as usize].address == called.address)).count();
+    assert_eq!(callers, called.callers as usize);
+    // Nothing is made up where there is no code.
+    assert_eq!(code::part(&bytes, &[code::Wanted { start: 7, skip: 0, count: 9 }]).unwrap(), [vec![]]);
 }
 
 #[test]

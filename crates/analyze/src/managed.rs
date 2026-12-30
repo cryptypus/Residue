@@ -1,8 +1,8 @@
 //! What .NET and Java have in common: methods made of simple steps, which name what they use.
 
-use std::{borrow::Cow, collections::{BTreeMap, BTreeSet, HashMap}};
+use std::{borrow::Cow, collections::{BTreeSet, HashMap}};
 
-use crate::code::{Block, Function, Listing, Print, Step, Way, print_of};
+use crate::code::{self, Function, Loose, Outline, Print, Step, Wanted, Way, print_of};
 
 pub enum Flow {
     Next,
@@ -113,33 +113,43 @@ pub fn functions(file: &dyn Managed) -> Vec<(Function, Print)> {
     found.into_iter().map(|(own, print, _)| (Function { callers: callers.get(&own.address).copied().unwrap_or(0), ..own }, print)).collect()
 }
 
-pub fn listing(file: &dyn Managed, address: u64) -> Result<Listing, String> {
+/// By their addresses, and how they lie.
+pub fn outlined(file: &dyn Managed) -> (Vec<Function>, Outline) {
     use rayon::prelude::*;
-    let missing = || "There is no function there".to_owned();
+    let mut functions: Vec<(usize, Function)> = functions(file).into_iter().map(|(function, _)| function).enumerate().collect();
+    functions.sort_by_key(|(_, function)| function.address);
+    let (order, functions): (Vec<usize>, Vec<Function>) = functions.into_iter().unzip();
+    let made: Vec<(Vec<_>, BTreeSet<u64>)> = order.par_iter().map(|index| {
+        let ops = file.ops(*index, false);
+        (blocks(&ops).into_iter().map(|(from, to, next)| (ops[from].address, to - from, next)).collect(), own_calls(&ops))
+    }).collect();
+    let outline = code::outline(made.iter().map(|(pieces, calls): &(Vec<(u64, usize, Vec<(Way, u64)>)>, _)| (pieces.iter().map(|(start, steps, next)| (*start, *steps, &**next)).collect(), calls.iter().copied())), &functions);
+    (functions, outline)
+}
+
+/// The steps of some pieces, one list for each.
+pub fn part(file: &dyn Managed, wanted: &[Wanted]) -> Vec<Vec<Loose>> {
     let methods = file.methods();
     let mut order: Vec<usize> = (0..methods.len()).collect();
-    order.sort_unstable_by_key(|index| methods[*index].address);
-    let index = order[..order.partition_point(|index| methods[*index].address <= address)].last().copied().ok_or_else(missing)?;
-    let ops = file.ops(index, true);
-    if address != methods[index].address && !ops.iter().any(|op| op.address == address) {
-        return Err(missing());
-    }
-    let names: BTreeMap<u64, &str> = methods.iter().map(|method| (method.address, method.name.as_str())).collect();
-    let start = methods[index].address;
-    let mut callers: Vec<(u64, String)> = methods.par_iter().enumerate().filter(|(_, method)| method.address != start).filter(|(index, _)| own_calls(&file.ops(*index, false)).contains(&start)).map(|(_, method)| (method.address, method.name.clone())).collect();
-    let count = callers.len() as u32;
-    callers.truncate(500);
+    order.sort_by_key(|index| methods[*index].address);
+    let is_known = |address: u64| order.binary_search_by_key(&address, |index| methods[*index].address).is_ok();
     let bytes = file.bytes();
-    let step = |op: &Op| Step {
+    let step = |op: &Op| Loose::from(Step {
         address: op.address,
-        bytes: bytes.get(op.address as usize..op.address as usize + op.size.min(32)).map(crate::hex).unwrap_or_default(),
+        bytes: usize::try_from(op.address).ok().and_then(|at| bytes.get(at..at.checked_add(op.size.min(32))?)).map(crate::hex).unwrap_or_default(),
         text: op.text.to_string(),
         note: op.note.clone(),
-        target: if let Some(Callee::Own(target)) = op.callee { names.contains_key(&target).then_some(target) } else { None },
-    };
-    Ok(Listing {
-        function: about(&methods[index], &ops, count),
-        blocks: blocks(&ops).into_iter().map(|(from, to, next)| Block { address: ops[from].address, steps: ops[from..to].iter().map(step).collect(), next }).collect(),
-        callers,
-    })
+        target: match (&op.callee, &op.flow) { (Some(Callee::Own(target)), _) => Some(*target).filter(|target| is_known(*target)), (_, Flow::Jump(target) | Flow::Branch(target)) => Some(*target), _ => None },
+    });
+    // Pieces of the same method mostly come one after the other.
+    let mut last: Option<(usize, Vec<Op>)> = None;
+    wanted.iter().map(|wanted| {
+        let Some(index) = order[..order.partition_point(|index| methods[*index].address <= wanted.start)].last().copied() else { return vec![] };
+        if last.as_ref().is_none_or(|(known, _)| *known != index) {
+            last = Some((index, file.ops(index, true)));
+        }
+        let ops = last.as_ref().map_or(&[][..], |(_, ops)| ops);
+        let Some(at) = ops.iter().position(|op| op.address == wanted.start) else { return vec![] };
+        ops[at..].iter().skip(wanted.skip as usize).take(wanted.count as usize).map(step).collect()
+    }).collect()
 }

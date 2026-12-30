@@ -70,7 +70,7 @@ export function WindowsFields({ form, onError }: { form: WindowsForm; onError: (
     <div className="space-y-3">
       <Line text="Windows"><Choice label="Windows" value={form.from} onChange={from => form.change({ from })} options={[{ value: 'normal', text: 'Normal (Recommended)' }, { value: 'load', text: 'Evaluation' }, { value: 'own', text: 'Own image' }]} /></Line>
       {form.from === 'normal' && <div className="space-y-2 rounded-lg border border-line bg-surface/60 p-3.5">
-        <p className="text-small text-quiet">No expiry. Opens Microsoft’s download page in your browser — <span className="text-text">will auto detect when download completes</span>.</p>
+        <p className="text-small text-quiet">No expiry. Opens Microsoft’s download page in your browser. <span className="text-text">Will auto detect when download completes</span>.</p>
         <NormalSteps />
       </div>}
       {form.from === 'load' && <Line text=""><span className="text-quiet">Windows 11 Enterprise, 8.2 GB, expires after 90 days. Downloads automatically.</span></Line>}

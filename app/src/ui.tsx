@@ -156,7 +156,7 @@ export function Pane({ title, onClose, children }: { title: string; onClose: () 
   );
 }
 
-const gripLabels: Record<PanelSize, string> = { listWidth: 'Width of the list', detailsWidth: 'Width of the details', viewsWidth: 'Width of the views', detailsHeight: 'Height of the details', codeWidth: 'Width of the function view', splitRatio: 'Split tab width' };
+const gripLabels: Record<PanelSize, string> = { listWidth: 'Width of the list', detailsWidth: 'Width of the details', viewsWidth: 'Width of the views', detailsHeight: 'Height of the details', codeWidth: 'Width of the functions', splitRatio: 'Split tab width' };
 
 /** Drags the edge of a panel. Double-click resets to the default size. */
 export function Grip({ of, side, className = '' }: { of: Exclude<PanelSize, 'splitRatio'>; side: 'left' | 'right' | 'top' | 'bottom'; className?: string }) {

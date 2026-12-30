@@ -43,7 +43,7 @@ pub fn set_visible(show: bool) -> io::Result<bool> {
         if show && hwnd.0.is_null() {
             AllocConsole().map_err(io::Error::from)?;
             hwnd = GetConsoleWindow();
-            let _ = SetConsoleTitleW(&HSTRING::from("Residue — Live Console"));
+            let _ = SetConsoleTitleW(&HSTRING::from("Residue: Live Console"));
             let _ = SetConsoleOutputCP(65001);
             if let Ok(stdout) = GetStdHandle(STD_OUTPUT_HANDLE) {
                 let mut mode = CONSOLE_MODE(0);

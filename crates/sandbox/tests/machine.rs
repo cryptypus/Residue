@@ -31,10 +31,24 @@ impl Place {
         Self { setup, machines, work }
     }
 
+    /// Ends the session once the program has ended, as somebody would who is asked.
+    fn whole(&self, sample: Sample, live: &Live) -> std::io::Result<Recording> {
+        std::thread::scope(|scope| {
+            let run = scope.spawn(|| self.machines.run(&self.setup, sample, live));
+            while !run.is_finished() && !live.now().1.has_ended {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            if !run.is_finished() {
+                live.stop();
+            }
+            run.join().unwrap()
+        })
+    }
+
     fn run(&self, name: &str, file: &Path, options: Options, live: &Live) -> Result<(Recording, Run), String> {
         let begun = Instant::now();
         let sample = Sample { name: name.into(), file, link: None, sha256: "00".into(), options, rules: &[], machine: String::new() };
-        let recording = self.machines.run(&self.setup, sample, live).map_err(|error| format!("{error} (after {:?}, {:?})", begun.elapsed(), live.now()))?;
+        let recording = self.whole(sample, live).map_err(|error| format!("{error} (after {:?}, {:?})", begun.elapsed(), live.now()))?;
         let run: Run = host::read(&self.setup, &recording.id).map_err(|error| error.to_string())?;
         println!("  {name}: {:?} in all, {} s inside, ended: {}, {} pictures, gaps: {:?}", begun.elapsed(), run.seconds, run.ended, run.shots.len(), run.gaps);
         println!("  recording {}", recording.id);
@@ -47,7 +61,7 @@ impl Place {
 
     fn open(&self, link: &str, options: Options) -> Result<(Recording, Run), String> {
         let sample = Sample { name: link.into(), file: Path::new(""), link: Some(link.into()), sha256: String::new(), options, rules: &[], machine: String::new() };
-        let recording = self.machines.run(&self.setup, sample, &Live::default()).map_err(|error| error.to_string())?;
+        let recording = self.whole(sample, &Live::default()).map_err(|error| error.to_string())?;
         let run: Run = host::read(&self.setup, &recording.id).map_err(|error| error.to_string())?;
         println!("  {link}: {} s, ended: {}, {} pictures, {} requests, gaps: {:?}, recording {}", run.seconds, run.ended, run.shots.len(), run.requests.len(), run.gaps, recording.id);
         Ok((recording, run))

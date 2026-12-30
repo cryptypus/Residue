@@ -63,7 +63,7 @@ export function Welcome() {
         <div role="region" aria-label={titles[step]} tabIndex={0} className="inside flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-8"><div key={step} style={{ '--way': `${way * 2.5}rem` } as CSSProperties} className={`step m-auto w-full py-6 ${step === 'hello' || step === 'done' ? 'max-w-lg text-center' : 'max-w-3xl'}`}>
           {(step === 'hello' || step === 'done') && <Mark isClean={step === 'done'} className="mx-auto mb-8 size-28" />}
           <h2 ref={heading} tabIndex={-1} className="text-big font-semibold outline-none!">{titles[step]}</h2>
-          {step === 'done' && <p role="status" className="mt-3 text-title text-quiet">{now.step === 'loading' ? `Windows for the sandbox is on its way, ${share(now)}%` : now.step === 'waiting' ? 'Waiting for Windows download — will auto detect when it completes' : now.step !== 'none' ? 'Windows for the sandbox goes on in the settings' : 'Everything can be changed in the settings'}</p>}
+          {step === 'done' && <p role="status" className="mt-3 text-title text-quiet">{now.step === 'loading' ? `Windows for the sandbox is on its way, ${share(now)}%` : now.step === 'waiting' ? 'Waiting for Windows download. Will auto detect when it completes' : now.step !== 'none' ? 'Windows for the sandbox goes on in the settings' : 'Everything can be changed in the settings'}</p>}
           {step !== 'hello' && step !== 'done' && <div className="quietly mt-7 space-y-5">
             {step === 'design' && <LayoutCards />}
             {step === 'colours' && <><ThemeCards /><Extras /></>}

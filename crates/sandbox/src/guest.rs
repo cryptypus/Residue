@@ -353,16 +353,17 @@ struct Look<'a> {
 }
 
 impl Look<'_> {
-    /// Until something ends it. Says what.
+    /// Until somebody or the time ends it. Says what. That the program has ended is only told.
     fn on(&mut self, orders: &Receiver<ToGuest>, options: &Options, net: Option<&Net>) -> String {
         /// Some start the next program a little later.
         const AFTER: Duration = Duration::from_secs(5);
         let mut over: Option<Instant> = None;
+        let mut has_ended = false;
         let mut next = Instant::now();
         let mut most = options.seconds;
         loop {
             match orders.recv_timeout(next.saturating_duration_since(Instant::now())) {
-                Ok(ToGuest::Stop) => return "Stopped".into(),
+                Ok(ToGuest::Stop) => return if has_ended { "Everything had ended" } else { "Stopped" }.into(),
                 Err(RecvTimeoutError::Disconnected) => return "The line was cut".into(),
                 Ok(ToGuest::Longer(seconds)) => most = if seconds == 0 || most == 0 { 0 } else { most.saturating_add(seconds) },
                 Ok(order) if self.inside.is_machine => match order {
@@ -381,7 +382,9 @@ impl Look<'_> {
                     let Some((_, progress)) = self.watching.so_far(NAME) else { return "The watch ended".into() };
                     let running: Vec<u32> = progress.processes.iter().filter(|process| process.exit.is_none() && process.id != 0).map(|process| process.id).collect();
                     let seconds = self.begun.elapsed().as_secs() as u32;
-                    let _ = self.voice.say(&ToHost::State(State { seconds, steps: progress.steps, lost: progress.lost, processes: progress.processes.len(), requests: net.map_or(0, Net::so_far), clicks: self.clicks }));
+                    over = if progress.is_over { over.or_else(|| Some(Instant::now())) } else { None };
+                    has_ended = over.is_some_and(|over| over.elapsed() >= AFTER);
+                    let _ = self.voice.say(&ToHost::State(State { seconds, steps: progress.steps, lost: progress.lost, processes: progress.processes.len(), requests: net.map_or(0, Net::so_far), clicks: self.clicks, has_ended }));
                     let windows = desktop::windows_of(&running);
                     self.picture(&windows);
                     if options.clicks {
@@ -389,11 +392,6 @@ impl Look<'_> {
                     }
                     if most > 0 && seconds >= most {
                         return "The time was up".into();
-                    }
-                    if !progress.is_over {
-                        over = None;
-                    } else if over.get_or_insert_with(Instant::now).elapsed() >= AFTER {
-                        return "Everything had ended".into();
                     }
                 }
             }

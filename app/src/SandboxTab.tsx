@@ -4,6 +4,7 @@ import { api, type About } from './api';
 import { Choices, kept, optionsFrom, Row, usual } from './Choices';
 import { ConfigPicker } from './ConfigPicker';
 import { hasMoved, inTurn, orderOf } from './input';
+import { Ended } from './Ended';
 import { changed } from './lists';
 import { begin, goOn, over, runs, stages, useLive } from './runs';
 import { openSettings } from './Settings';
@@ -77,13 +78,17 @@ export function SandboxTab({ id, spec, isOn, about }: { id: string; spec: Spec &
 const hostOf = (link: string): string => { try { return new URL(link.trim()).hostname || 'Link'; } catch { return 'Link'; } };
 
 function Live({ source, isOn, onError }: { source: string; isOn: boolean; onError: (why: unknown) => void }) {
-  const { now, screen } = useLive(source, isOn), most = useStore(runs).find(run => run.source === source)?.most;
+  const { now, screen } = useLive(source, isOn), run = useStore(runs).find(run => run.source === source), most = run?.most;
   // Who has the mouse and the keyboard: the machine, for as long as the mouse is on its screen or somebody pressed Enter there.
   const [isInside, setInside] = useState(false), [isEntered, setEntered] = useState(false), [isFocused, setFocused] = useState(() => document.hasFocus());
   const [isStopping, setStopping] = useState(false);
   const isRunning = now?.stage === 'running' && !isStopping;
   const send = useMemo(() => inTurn(order => api.sandbox_order({ source, order }), onError), [source, onError]);
-  const isTaken = isOn && isRunning && isFocused && (isInside || isEntered);
+  // Asked once each time everything has ended.
+  const [isKept, setKept] = useState(false), hasEnded = isRunning && now.state.hasEnded, isAsking = hasEnded && !isKept;
+  useEffect(() => { if (now && !now.state.hasEnded) setKept(false); }, [now]);
+  const stop = (): void => { setStopping(true); void api.stop_sandbox({ source }).catch(why => { setStopping(false); onError(why); }); };
+  const isTaken = isOn && isRunning && !isAsking && isFocused && (isInside || isEntered);
   const click = (event: MouseEvent<HTMLElement>, isRight: boolean): void => {
     event.preventDefault();
     if (!isRunning) return;
@@ -139,12 +144,13 @@ function Live({ source, isOn, onError }: { source: string; isOn: boolean; onErro
   const state = now?.state;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {isAsking && <Ended name={run?.name ?? 'The program'} onKeep={() => { setKept(true); if (most) void goOn(source, 0).catch(onError); }} onEnd={stop} />}
       <div className="num flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-line px-(--pad) py-2">
-        <span role="status" className="flex items-center gap-2 font-semibold"><span aria-hidden className={`size-2 rounded-full bg-accent ${isRunning ? '' : 'pulse'}`} />{stages[now?.stage ?? 'preparing']}</span>
+        <span role="status" className="flex items-center gap-2 font-semibold"><span aria-hidden className={`size-2 rounded-full bg-accent ${isRunning ? '' : 'pulse'}`} />{hasEnded ? 'Program ended' : stages[now?.stage ?? 'preparing']}</span>
         {state && now.stage !== 'preparing' && now.stage !== 'waiting' && <><span>{clock(state.seconds)}{most !== undefined && most > 0 && <span className="text-quiet"> of {clock(most)}</span>}</span><span className="text-quiet">{count(state.steps, 'step')}</span><span className="text-quiet">{count(state.processes, 'process', 'processes')}</span><span className="text-quiet">{count(state.requests, 'request')}</span>{state.clicks > 0 && <span className="text-quiet">{count(state.clicks, 'click')}</span>}{state.lost > 0 && <span className="text-warn">{count(state.lost, 'event')} lost</span>}</>}
         <span className="ml-auto flex gap-2">
           {isRunning && most !== 0 && <>{[1, 5].map(minutes => <Button key={minutes} icon={Plus} onClick={() => void goOn(source, minutes * 60).catch(onError)}>{minutes} min</Button>)}<Button onClick={() => void goOn(source, 0).catch(onError)}>No limit</Button></>}
-          <Button look="main" icon={Square} disabled={isStopping || now?.stage === 'closing'} onClick={() => { setStopping(true); void api.stop_sandbox({ source }).catch(onError); }}>Stop</Button>
+          <Button look="main" icon={Square} disabled={isStopping || now?.stage === 'closing'} onClick={stop}>Stop</Button>
         </span>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center bg-bg p-4">

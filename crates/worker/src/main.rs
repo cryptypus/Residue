@@ -187,7 +187,7 @@ fn answer(place: usize, bytes: &[u8], name: &str, wish: &Wish, scanner: Option<&
         },
         Wish::Texts => { let (all, is_whole) = residue_analyze::texts::texts(bytes); say(&Answer::Texts(all, is_whole)); }
         Wish::Functions => say(&Answer::Functions(residue_analyze::code::functions(bytes))),
-        Wish::Listing(address) => say(&match residue_analyze::code::listing(bytes, address) { Ok(listing) => Answer::Listing(Box::new(listing)), Err(why) => Answer::Failed(place, why) }),
+        Wish::Part(ref wanted) => say(&match residue_analyze::code::part(bytes, wanted) { Ok(part) => Answer::Part(part), Err(why) => Answer::Failed(place, why) }),
         Wish::Lines => { let (all, is_whole) = lines(bytes); say(&Answer::Lines(all, is_whole)); }
         Wish::Bytes(from) => {
             let from = usize::try_from(from).unwrap_or(usize::MAX).min(bytes.len());
@@ -252,8 +252,8 @@ fn main() {
         };
         // Memory is shown as it was, but taken apart like a program.
         let bytes = match (&task.wish, memory::readable(&bytes, &name)) {
-            (Wish::Functions | Wish::Listing(_) | Wish::Alike, _) if let Some(dressed) = memory::dressed(&bytes, &name) => Cow::Owned(dressed),
-            (Wish::Report | Wish::Functions | Wish::Listing(_) | Wish::Alike, Cow::Owned(made)) => Cow::Owned(made),
+            (Wish::Functions | Wish::Part(_) | Wish::Alike, _) if let Some(dressed) = memory::dressed(&bytes, &name) => Cow::Owned(dressed),
+            (Wish::Report | Wish::Functions | Wish::Part(_) | Wish::Alike, Cow::Owned(made)) => Cow::Owned(made),
             _ => bytes,
         };
         if task.wish != Wish::Alike {

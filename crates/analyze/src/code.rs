@@ -42,26 +42,81 @@ pub struct Function {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Code {
+    /// By their addresses.
     pub functions: Vec<Function>,
+    pub outline: Outline,
     pub gaps: Vec<String>,
 }
 
-/// One function in full.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct Listing {
-    pub function: Function,
-    pub blocks: Vec<Block>,
-    /// Who calls it, by address and name.
-    pub callers: Vec<(u64, String)>,
+/// How the functions lie, in short lists. With it any part can be shown later, without taking the whole program apart again.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outline {
+    /// Where the pieces of each function begin in the next two lists, and their end.
+    firsts: Vec<u32>,
+    starts: Vec<u64>,
+    steps: Vec<u32>,
+    /// The same for the ways out of each piece: the number of the other piece in its function, times four, and the kind.
+    way_firsts: Vec<u32>,
+    ways: Vec<u32>,
+    /// And for the functions that each one calls.
+    call_firsts: Vec<u32>,
+    calls: Vec<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
-pub struct Block {
-    pub address: u64,
-    pub steps: Vec<Step>,
-    pub next: Vec<(Way, u64)>,
+impl Outline {
+    fn add(&mut self, pieces: &[(u64, usize, &[(Way, u64)])], calls: impl Iterator<Item = u32>) {
+        if self.firsts.is_empty() {
+            (self.firsts, self.way_firsts, self.call_firsts) = (vec![0], vec![0], vec![0]);
+        }
+        for (start, steps, next) in pieces {
+            self.starts.push(*start);
+            self.steps.push(*steps as u32);
+            self.ways.extend(next.iter().filter_map(|(way, target)| Some((pieces.binary_search_by_key(target, |piece| piece.0).ok()? as u32) << 2 | *way as u32)));
+            self.way_firsts.push(self.ways.len() as u32);
+        }
+        self.calls.extend(calls);
+        self.firsts.push(self.starts.len() as u32);
+        self.call_firsts.push(self.calls.len() as u32);
+    }
+
+    /// Whether everything in it leads to something that is there. It comes from the reader, which a hostile file may have taken over.
+    pub fn is_sound(&self, functions: usize) -> bool {
+        let fits = |firsts: &[u32], count: usize, all: usize| if count == 0 { all == 0 } else { firsts.len() == count + 1 && firsts[0] == 0 && firsts.is_sorted() && firsts[count] as usize == all };
+        fits(&self.firsts, functions, self.starts.len()) && self.steps.len() == self.starts.len() && fits(&self.way_firsts, self.starts.len(), self.ways.len()) && fits(&self.call_firsts, functions, self.calls.len())
+            && self.calls.iter().all(|other| (*other as usize) < functions)
+            && (0..functions).all(|function| { let own = self.pieces(function); own.clone().all(|piece| self.ways(piece).all(|(_, to)| to < own.len())) })
+    }
+
+    pub fn pieces(&self, function: usize) -> std::ops::Range<usize> {
+        self.firsts[function] as usize..self.firsts[function + 1] as usize
+    }
+
+    /// The function that a piece belongs to.
+    pub fn owner(&self, piece: usize) -> usize {
+        self.firsts.partition_point(|first| *first as usize <= piece).saturating_sub(1)
+    }
+
+    /// Where a piece starts.
+    pub fn start(&self, piece: usize) -> u64 {
+        self.starts[piece]
+    }
+
+    pub fn starts(&self) -> &[u64] {
+        &self.starts
+    }
+
+    pub fn steps(&self, piece: usize) -> u32 {
+        self.steps[piece]
+    }
+
+    /// Where it goes on, by the number of the piece in its function.
+    pub fn ways(&self, piece: usize) -> impl Iterator<Item = (Way, usize)> + '_ {
+        self.ways[self.way_firsts[piece] as usize..self.way_firsts[piece + 1] as usize].iter().map(|way| ([Way::Always, Way::Yes, Way::No, Way::Case][*way as usize & 3], (*way >> 2) as usize))
+    }
+
+    pub fn calls(&self, function: usize) -> &[u32] {
+        &self.calls[self.call_firsts[function] as usize..self.call_firsts[function + 1] as usize]
+    }
 }
 
 /// Why it goes on somewhere else.
@@ -85,8 +140,57 @@ pub struct Step {
     pub text: String,
     /// What is at the address that is used here: a text or a name.
     pub note: Option<String>,
-    /// A function of this program that can be opened.
+    /// Where it leads in this program.
     pub target: Option<u64>,
+}
+
+/// An instruction before it is known which functions there are.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Loose {
+    step: Step,
+    /// Where it jumps to, or what it calls.
+    branch: Option<u64>,
+    /// Addresses in it, what is there, and whether that is the name of a function of another library.
+    places: Vec<(u64, Option<String>, bool)>,
+}
+
+impl From<Step> for Loose {
+    /// It says everything already.
+    fn from(step: Step) -> Self {
+        Self { step, branch: None, places: vec![] }
+    }
+}
+
+impl Loose {
+    /// With the names of the functions.
+    pub fn tied<'n>(self, name: impl Fn(u64) -> Option<&'n str>) -> Step {
+        let mut step = self.step;
+        if let Some(branch) = self.branch {
+            step.target = Some(branch);
+            if let Some(name) = name(branch) {
+                step.text = format!("{} {name}", step.text.split(' ').next().unwrap_or_default());
+            }
+        }
+        for (address, known, is_import) in self.places {
+            if !is_import && let Some(name) = name(address) {
+                (step.note, step.target) = (Some(name.to_owned()), Some(address));
+            } else {
+                step.note = known;
+            }
+            if step.note.is_some() {
+                break;
+            }
+        }
+        step
+    }
+}
+
+/// So many instructions from the start of a piece on, after leaving some out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wanted {
+    pub start: u64,
+    pub skip: u32,
+    pub count: u32,
 }
 
 /// Two functions that do nearly the same.
@@ -496,23 +600,29 @@ fn about(image: &Image, start: u64, body: &Body, callers: u32) -> Function {
     }
 }
 
-fn called(bodies: &BTreeMap<u64, Body>) -> HashMap<u64, Vec<u64>> {
-    let mut callers: HashMap<u64, Vec<u64>> = HashMap::new();
+/// How many functions call each one.
+fn called(bodies: &BTreeMap<u64, Body>) -> HashMap<u64, u32> {
+    let mut callers: HashMap<u64, u32> = HashMap::new();
     for (start, body) in bodies {
-        body.calls.iter().filter(|target| *target != start).for_each(|target| callers.entry(*target).or_default().push(*start));
+        body.calls.iter().filter(|target| *target != start).for_each(|target| *callers.entry(*target).or_default() += 1);
     }
     callers
 }
 
 const CUT: &str = "Some of its functions: there are too many, or they are endless";
 
-/// Every function, with its print if somebody wants to compare it.
-fn printed(bytes: &[u8], with_prints: bool) -> (Vec<(Function, Print)>, Vec<String>) {
+/// Something with methods, if it is that.
+fn with_managed<T>(bytes: &[u8], job: impl FnOnce(&dyn Managed) -> T) -> Option<T> {
     if let Some(file) = Assembly::read(bytes).filter(|file| !file.methods().is_empty()) {
-        return (managed::functions(&file), vec![]);
+        return Some(job(&file));
     }
-    if let Some(file) = Class::read(bytes) {
-        return (managed::functions(&file), vec![]);
+    Class::read(bytes).map(|file| job(&file))
+}
+
+/// Every function with its print, to compare it.
+fn printed(bytes: &[u8]) -> (Vec<(Function, Print)>, Vec<String>) {
+    if let Some(functions) = with_managed(bytes, managed::functions) {
+        return (functions, vec![]);
     }
     let image = match Image::new(bytes) {
         Ok(image) => image,
@@ -520,13 +630,35 @@ fn printed(bytes: &[u8], with_prints: bool) -> (Vec<(Function, Print)>, Vec<Stri
     };
     let (bodies, is_whole) = all(&image);
     let callers = called(&bodies);
-    let functions = bodies.par_iter().map(|(start, body)| (about(&image, *start, body, callers.get(start).map_or(0, |all| all.len() as u32)), if with_prints { print(body) } else { [0; PRINTS] })).collect();
-    (functions, if is_whole { vec![] } else { vec![CUT.to_owned()] })
+    let functions = bodies.par_iter().map(|(start, body)| (about(&image, *start, body, callers.get(start).copied().unwrap_or(0)), print(body))).collect();
+    (functions, gaps(is_whole))
+}
+
+fn gaps(is_whole: bool) -> Vec<String> {
+    if is_whole { vec![] } else { vec![CUT.to_owned()] }
 }
 
 pub fn functions(bytes: &[u8]) -> Code {
-    let (functions, gaps) = printed(bytes, false);
-    Code { functions: functions.into_iter().map(|(function, _)| function).collect(), gaps }
+    if let Some((functions, outline)) = with_managed(bytes, managed::outlined) {
+        return Code { functions, outline, gaps: vec![] };
+    }
+    let image = match Image::new(bytes) {
+        Ok(image) => image,
+        Err(why) => return Code { gaps: vec![why], ..Code::default() },
+    };
+    let (bodies, is_whole) = all(&image);
+    let callers = called(&bodies);
+    let functions: Vec<Function> = bodies.par_iter().map(|(start, body)| about(&image, *start, body, callers.get(start).copied().unwrap_or(0))).collect();
+    let outline = outline(bodies.values().map(|body| (body.pieces.values().map(|piece| (piece.start, piece.steps.len(), &*piece.next)).collect(), body.calls.iter().copied())), &functions);
+    Code { functions, outline, gaps: gaps(is_whole) }
+}
+
+pub fn outline<'p>(all: impl Iterator<Item = (Vec<(u64, usize, &'p [(Way, u64)])>, impl Iterator<Item = u64>)>, functions: &[Function]) -> Outline {
+    let mut outline = Outline::default();
+    for (pieces, calls) in all {
+        outline.add(&pieces, calls.filter_map(|target| functions.binary_search_by_key(&target, |function| function.address).ok()).map(|place| place as u32));
+    }
+    outline
 }
 
 /// Keeps the text of an instruction.
@@ -538,50 +670,27 @@ impl FormatterOutput for Words {
     }
 }
 
-fn step(image: &Image, bodies: &BTreeMap<u64, Body>, formatter: &mut IntelFormatter, instruction: &Instruction) -> Step {
+fn step(image: &Image, formatter: &mut IntelFormatter, instruction: &Instruction) -> Loose {
     let mut words = Words(String::new());
     formatter.format(instruction, &mut words);
-    let mut text = words.0;
-    let (mut note, mut target) = (None, None);
-    let name = |address: u64| bodies.get(&address).map(|body| about(image, address, body, 0).name);
     let branch = instruction.near_branch_target();
-    if branch != 0 && (instruction.is_call_near() || bodies.contains_key(&branch)) && let Some(name) = name(branch) {
-        text = format!("{} {name}", text.split(' ').next().unwrap_or_default());
-        target = Some(branch);
-    }
     let has_memory = (0..instruction.op_count()).any(|place| instruction.op_kind(place) == OpKind::Memory);
     let place = if has_memory && instruction.is_ip_rel_memory_operand() { Some(instruction.ip_rel_memory_address()) } else if has_memory && instruction.memory_base() == Register::None { Some(instruction.memory_displacement64()) } else { None };
     let number = (0..instruction.op_count()).filter(|place| matches!(instruction.op_kind(*place), OpKind::Immediate32 | OpKind::Immediate64 | OpKind::Immediate32to64)).map(|place| instruction.immediate(place)).next();
-    for address in place.into_iter().chain(number).filter(|address| *address > 0xffff) {
-        if let Some(name) = image.imports.get(&address) {
-            note = Some(name.clone());
-        } else if let Some(name) = name(address) {
-            note = Some(name);
-            target = Some(address);
-        } else {
-            note = image.text(address);
-        }
-        if note.is_some() {
-            break;
-        }
-    }
     let bytes = image.bytes(instruction.ip(), instruction.len()).unwrap_or_default();
-    Step { address: instruction.ip(), bytes: crate::hex(bytes), text, note, target }
+    Loose {
+        step: Step { address: instruction.ip(), bytes: crate::hex(bytes), text: words.0, note: None, target: None },
+        branch: (branch != 0 && image.can_run(branch)).then_some(branch),
+        places: place.into_iter().chain(number).filter(|address| *address > 0xffff).map(|address| match image.imports.get(&address) { Some(name) => (address, Some(name.clone()), true), None => (address, image.text(address), false) }).collect(),
+    }
 }
 
-/// One function in full, by any address in it.
-pub fn listing(bytes: &[u8], address: u64) -> Result<Listing, String> {
-    if let Some(file) = Assembly::read(bytes).filter(|file| !file.methods().is_empty()) {
-        return managed::listing(&file, address);
-    }
-    if let Some(file) = Class::read(bytes) {
-        return managed::listing(&file, address);
+/// The instructions of some pieces, one list for each. Their starts are known from the outline.
+pub fn part(bytes: &[u8], wanted: &[Wanted]) -> Result<Vec<Vec<Loose>>, String> {
+    if let Some(found) = with_managed(bytes, |file| managed::part(file, wanted)) {
+        return Ok(found);
     }
     let image = Image::new(bytes)?;
-    let (bodies, _) = all(&image);
-    let missing = || "There is no function there".to_owned();
-    let start = if bodies.contains_key(&address) { address } else { *bodies.range(..address).rev().take(50).find(|(_, body)| body.pieces.values().any(|piece| piece.steps.iter().any(|step| step.ip() == address))).ok_or_else(missing)?.0 };
-    let body = bodies.get(&start).ok_or_else(missing)?;
     let mut formatter = IntelFormatter::new();
     formatter.options_mut().set_hex_prefix("0x");
     formatter.options_mut().set_hex_suffix("");
@@ -589,12 +698,11 @@ pub fn listing(bytes: &[u8], address: u64) -> Result<Listing, String> {
     formatter.options_mut().set_space_after_operand_separator(true);
     formatter.options_mut().set_branch_leading_zeros(false);
     formatter.options_mut().set_rip_relative_addresses(false);
-    let callers = called(&bodies).remove(&start).unwrap_or_default();
-    Ok(Listing {
-        function: about(&image, start, body, callers.len() as u32),
-        blocks: body.pieces.values().map(|piece| Block { address: piece.start, steps: piece.steps.iter().map(|instruction| step(&image, &bodies, &mut formatter, instruction)).collect(), next: piece.next.clone() }).collect(),
-        callers: callers.into_iter().take(500).filter_map(|caller| Some((caller, about(&image, caller, bodies.get(&caller)?, 0).name))).collect(),
-    })
+    Ok(wanted.iter().map(|wanted| {
+        let Some(rest) = image.rest(wanted.start).filter(|_| image.can_run(wanted.start)) else { return vec![] };
+        let decoder = Decoder::with_ip(if image.is_64 { 64 } else { 32 }, &rest[..rest.len().min(1 << 20)], wanted.start, DecoderOptions::NONE);
+        decoder.into_iter().take_while(|step| !step.is_invalid()).skip(wanted.skip as usize).take(wanted.count as usize).map(|instruction| step(&image, &mut formatter, &instruction)).collect()
+    }).collect())
 }
 
 fn mix(mut value: u64) -> u64 {
@@ -642,7 +750,7 @@ pub fn print_of<'n>(words: &[u64], uses: impl Iterator<Item = &'n str>) -> Print
 /// Which functions of two programs do nearly the same. Tiny ones are alike everywhere and say nothing.
 pub fn alike(one: &[u8], other: &[u8]) -> Alike {
     const LEAST: u32 = 12;
-    let ((ones, first), (others, second)) = rayon::join(|| printed(one, true), || printed(other, true));
+    let ((ones, first), (others, second)) = rayon::join(|| printed(one), || printed(other));
     let mut found = Alike { gaps: first.into_iter().chain(second).collect(), ..Alike::default() };
     found.gaps.dedup();
     let long = |all: Vec<(Function, Print)>| -> Vec<(Function, Print)> { all.into_iter().filter(|(own, _)| own.steps >= LEAST).collect() };

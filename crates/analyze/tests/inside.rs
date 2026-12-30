@@ -1,7 +1,10 @@
 //! Everything that is packed, hidden or encoded in another file.
 
+mod common;
+
 use std::{fs, io::{Cursor, Write}, path::{Path, PathBuf}, process::Command, time::Instant};
 
+use common::blocks;
 use flate2::{Compression, write::{DeflateEncoder, GzEncoder, ZlibEncoder}};
 use residue_analyze::{Family, Report, bytes_named, code, inside};
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -231,14 +234,15 @@ fn java_and_python_show_their_code() {
     let class = data("Sample.class");
     let report = bytes_named(&class, "Sample.class");
     assert!(can(&report, "Start other programs"), "{:?}", report.imports);
-    let found = code::functions(&class).functions;
+    let code = code::functions(&class);
+    let found = &code.functions;
     let pick = found.iter().find(|own| own.name == "Sample::pick").unwrap();
     assert_eq!(pick.callers, 1);
-    let listing = code::listing(&class, pick.address).unwrap();
-    assert!(listing.blocks[0].steps.iter().any(|step| step.text.starts_with("lookupswitch") || step.text.starts_with("tableswitch")));
-    assert_eq!(listing.blocks[0].next.len(), 3, "{listing:?}");
+    let own = blocks(&class, &code, pick.address);
+    assert!(own[0].steps.iter().any(|step| step.text.starts_with("lookupswitch") || step.text.starts_with("tableswitch")));
+    assert_eq!((own[0].address, own[0].next.len()), (pick.address, 3), "{own:?}");
     let main = found.iter().find(|own| own.name == "Sample::main").unwrap();
-    let steps: Vec<_> = code::listing(&class, main.address).unwrap().blocks.into_iter().flat_map(|block| block.steps).collect();
+    let steps: Vec<_> = blocks(&class, &code, main.address).into_iter().flat_map(|block| block.steps).collect();
     assert!(steps.iter().any(|step| step.text == "invokevirtual java.lang.Runtime::exec") && steps.iter().any(|step| step.note.as_deref() == Some("\"https://fern.example/x\"")) && steps.iter().any(|step| step.target == Some(pick.address)), "{steps:?}");
     assert!(can(&bytes_named(&zip(&[("META-INF/MANIFEST.MF", b"Main-Class: Sample\n"), ("Sample.class", &class)]), "a.jar"), "Start other programs"));
 
@@ -262,14 +266,15 @@ fn a_dotnet_program_shows_its_methods_and_files() {
     assert_eq!(names(&report), ["own.txt"]);
     assert_eq!(report.contents[0].size, 36);
     assert!(can(&report, "Start other programs") && can(&report, "Read keys pressed in other windows"), "{:?}", report.abilities);
-    let found = code::functions(&program).functions;
+    let code = code::functions(&program);
+    let found = &code.functions;
     let pick = found.iter().find(|own| own.name == "Fern.Sample::Pick").unwrap_or_else(|| panic!("{found:?}"));
     assert_eq!(pick.callers, 1);
-    let listing = code::listing(&program, pick.address).unwrap();
-    assert!(listing.blocks.iter().any(|block| block.next.iter().filter(|(way, _)| *way == code::Way::Case).count() >= 4), "{listing:?}");
+    let own = blocks(&program, &code, pick.address);
+    assert!(own.iter().any(|block| block.next.iter().filter(|(way, _)| *way == code::Way::Case).count() >= 4), "{own:?}");
     let main = found.iter().find(|own| own.name == "Fern.Sample::Main").unwrap();
     assert!(main.uses.iter().any(|name| name == "System.Diagnostics.Process::Start"));
-    let steps: Vec<_> = code::listing(&program, main.address).unwrap().blocks.into_iter().flat_map(|block| block.steps).collect();
+    let steps: Vec<_> = blocks(&program, &code, main.address).into_iter().flat_map(|block| block.steps).collect();
     assert!(steps.iter().any(|step| step.note.as_deref() == Some("\"Fern says \"")) && steps.iter().any(|step| step.text == "call Fern.Sample::Pick" && step.target == Some(pick.address)), "{steps:?}");
     assert_eq!(code::alike(&program, &program).share, 100);
 }
@@ -303,9 +308,9 @@ fn damaged_files_never_stop_the_unpacking() {
             }
             bytes_named(&broken, name);
             if matches!(*name, "a.exe" | "a.class") {
-                for own in code::functions(&broken).functions.iter().take(5) {
-                    let _ = code::listing(&broken, own.address);
-                }
+                let code = code::functions(&broken);
+                assert!(code.outline.is_sound(code.functions.len()));
+                code.functions.iter().take(5).for_each(|own| { blocks(&broken, &code, own.address); });
             }
         }
     });

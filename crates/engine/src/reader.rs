@@ -10,7 +10,7 @@ use std::{
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
-use residue_analyze::{Clue, Mentions, Report, memory::Inlay, code::{Alike, Code, Listing}, texts::Text};
+use residue_analyze::{Clue, Mentions, Report, memory::Inlay, code::{Alike, Code, Loose, Wanted}, texts::Text};
 use residue_platform::cage::{self, Limits, Stopped};
 pub use residue_worker::{Match, Wish, YaraRule};
 use residue_worker::{Answer, Task};
@@ -101,8 +101,9 @@ impl Reader {
         self.one(&[path], inside, Wish::Functions, |said| if let Answer::Functions(code) = said { Some(code) } else { None })
     }
 
-    pub fn listing(&self, path: &Path, inside: &[u32], address: u64) -> io::Result<Box<Listing>> {
-        self.one(&[path], inside, Wish::Listing(address), |said| if let Answer::Listing(listing) = said { Some(listing) } else { None })
+    /// Some of its instructions, by what is known from its functions.
+    pub fn part(&self, path: &Path, inside: &[u32], wanted: Vec<Wanted>) -> io::Result<Vec<Vec<Loose>>> {
+        self.one(&[path], inside, Wish::Part(wanted), |said| if let Answer::Part(part) = said { Some(part) } else { None })
     }
 
     pub fn lines(&self, path: &Path, inside: &[u32]) -> io::Result<(Vec<String>, bool)> {

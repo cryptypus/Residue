@@ -81,7 +81,19 @@ fn an_installer_is_clicked_through_and_everything_arrives() {
     let root = root("wizard");
     let (one, other) = line::pair().unwrap();
     let live = Live::default();
-    let recording = between(&root.0, words::over_stream(one).unwrap(), words::over_stream(other).unwrap(), format!("wizard \"{}\"", root.0.join("Apps").display()), &live).unwrap();
+    let recording = thread::scope(|scope| {
+        scope.spawn(|| {
+            while !live.now().1.has_ended && live.now().0 != Stage::Over {
+                thread::sleep(Duration::from_millis(50));
+            }
+            // It goes on until somebody ends it.
+            let ended = live.now().1.seconds;
+            thread::sleep(Duration::from_secs(4));
+            assert!(live.now().0 == Stage::Running && live.now().1.seconds >= ended + 2, "{:?}", live.now());
+            live.stop();
+        });
+        between(&root.0, words::over_stream(one).unwrap(), words::over_stream(other).unwrap(), format!("wizard \"{}\"", root.0.join("Apps").display()), &live).unwrap()
+    });
 
     let about = recording.sandbox.clone().unwrap();
     assert_eq!((about.ended.as_str(), about.gaps.as_slice()), ("Everything had ended", &[][..]), "{:?}", live.now());

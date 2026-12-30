@@ -17,7 +17,7 @@ pub use residue_engine::sandboxed::{Dropped, Run, Shot, Touched};
 use crate::{bait::Bait, net::Traffic};
 
 /// Both sides must be from the same version of Residue.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 /// A picture of a large screen fits.
 const LONGEST: usize = 16 << 20;
 pub const PIECE: usize = 256 << 10;
@@ -172,6 +172,8 @@ pub struct State {
     pub processes: usize,
     pub requests: usize,
     pub clicks: usize,
+    /// The program and everything that it started. The machine goes on until somebody ends the run, or its time is up.
+    pub has_ended: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

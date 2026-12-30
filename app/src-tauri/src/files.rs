@@ -2,12 +2,12 @@
 
 use std::{io, path::Path, sync::{Condvar, Mutex}};
 
-use residue_analyze::{Report, code::Listing};
-use residue_engine::{lists::{self, Counts, Kept}, reader::Reader};
+use residue_analyze::{Report, code::{Loose, Step, Wanted}};
+use residue_engine::{disassembly::{Drawn, Only, CodePlace, Program, CodeRows, Sheet, Ties}, lists::{self, Counts, Kept}, reader::Reader};
 use residue_worker::Match;
 use tauri::AppHandle;
 
-use crate::{Answer, aside, signed};
+use crate::{Answer, App, aside, signed};
 
 /// More would only make each of them slower, and the PC with them.
 const ANALYSES_AT_ONCE: usize = 2;
@@ -126,7 +126,7 @@ pub async fn deeper(app: AppHandle, path: String, inside: Vec<u32>, what: Deeper
         let gap = |is_whole: bool| if is_whole { vec![] } else { vec!["There are more than are shown".to_owned()] };
         let (name, count, gaps, kept) = match what {
             Deeper::Texts => { let (all, is_whole) = reader.texts(file, &inside)?; ("texts", all.len(), gap(is_whole), Kept::Texts(all)) }
-            Deeper::Functions => { let code = reader.functions(file, &inside)?; ("functions", code.functions.len(), code.gaps, Kept::Functions(code.functions)) }
+            Deeper::Functions => { let mut code = reader.functions(file, &inside)?; let gaps = std::mem::take(&mut code.gaps); ("functions", code.functions.len(), gaps, Kept::Functions(Program::new(code)?)) }
             Deeper::Rows => { let (all, is_whole) = reader.lines(file, &inside)?; ("rows", all.len(), gap(is_whole), Kept::Rows(all)) }
         };
         let source = format!("{name}:{}", source(&path, &inside));
@@ -136,14 +136,51 @@ pub async fn deeper(app: AppHandle, path: String, inside: Vec<u32>, what: Deeper
     .await
 }
 
-/// The instructions of one function.
-#[tauri::command]
-pub async fn listing(app: AppHandle, path: String, inside: Vec<u32>, address: u64) -> Answer<Listing> {
-    aside(app, move |app| {
+/// Works with the code of a program that was taken apart before.
+async fn with_code<T: Send + 'static>(app: AppHandle, source: String, job: impl FnOnce(&App, &Program) -> io::Result<T> + Send + 'static) -> Answer<T> {
+    aside(app, move |app| if let Kept::Functions(program) = &*app.results.need(&source)? { job(app, program) } else { Err(io::Error::other("There is no such list")) }).await
+}
+
+/// Takes some instructions out of the file.
+fn reading<'a>(app: &'a App, path: &'a str, inside: &'a [u32]) -> impl FnOnce(Vec<Wanted>) -> io::Result<Vec<Vec<Loose>>> + 'a {
+    move |wanted| {
         let _turn = Turn::wait(&app.analyses)?;
-        Reader::new()?.listing(local(&path)?, &inside, address).map(|listing| *listing)
-    })
-    .await
+        Reader::new()?.part(local(path)?, inside, wanted)
+    }
+}
+
+/// Some rows of the whole code.
+#[tauri::command]
+pub async fn code_rows(app: AppHandle, path: String, inside: Vec<u32>, source: String, only: Only, start: u64, count: u32) -> Answer<CodeRows> {
+    with_code(app, source, move |app, program| program.rows(&only, start, count, reading(app, &path, &inside))).await
+}
+
+/// Where a function or an address is in it.
+#[tauri::command]
+pub async fn code_find(app: AppHandle, path: String, inside: Vec<u32>, source: String, only: Only, text: String, after: Option<u64>) -> Answer<Option<CodePlace>> {
+    with_code(app, source, move |app, program| program.find(&only, &text, after, reading(app, &path, &inside))).await
+}
+
+#[tauri::command]
+pub async fn code_ties(app: AppHandle, source: String, function: u32) -> Answer<Option<Ties>> {
+    with_code(app, source, move |_, program| Ok(program.ties(function))).await
+}
+
+/// Where every function is drawn.
+#[tauri::command]
+pub async fn code_sheet(app: AppHandle, source: String, only: Only) -> Answer<Sheet> {
+    with_code(app, source, move |_, program| Ok(program.sheet(&only))).await
+}
+
+#[tauri::command]
+pub async fn code_drawn(app: AppHandle, source: String, functions: Vec<u32>) -> Answer<Vec<Drawn>> {
+    with_code(app, source, move |_, program| Ok(program.drawn(&functions))).await
+}
+
+/// The instructions in some boxes of the drawing.
+#[tauri::command]
+pub async fn code_steps(app: AppHandle, path: String, inside: Vec<u32>, source: String, blocks: Vec<(u32, u32)>) -> Answer<Vec<Vec<Step>>> {
+    with_code(app, source, move |app, program| program.steps(&blocks, reading(app, &path, &inside))).await
 }
 
 #[derive(serde::Serialize)]

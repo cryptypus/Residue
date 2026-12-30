@@ -6,6 +6,6 @@ export type Step = { address: number, bytes: string, text: string,
  */
 note: string | null, 
 /**
- * A function of this program that can be opened.
+ * Where it leads in this program.
  */
 target: number | null, };

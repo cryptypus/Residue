@@ -23,7 +23,7 @@ export const layouts: [Layout, string][] = [['workbench', 'Workbench'], ['studio
 export const themes: [Theme, string][] = [['graphite', 'Graphite'], ['midnight', 'Midnight'], ['slate', 'Slate'], ['light', 'Light'], ['paper', 'Paper']];
 export const accents: [Accent, string][] = [['plain', 'Plain'], ['blue', 'Blue'], ['green', 'Green'], ['violet', 'Violet'], ['rose', 'Rose']];
 
-export const usual: Look = { layout: 'workbench', own: shapes.workbench, theme: 'graphite', accent: 'plain', size: 'normal', zoom: 100, listWidth: 240, detailsWidth: 320, viewsWidth: 176, detailsHeight: 256, codeWidth: 580, splitRatio: 50 };
+export const usual: Look = { layout: 'workbench', own: shapes.workbench, theme: 'graphite', accent: 'plain', size: 'normal', zoom: 100, listWidth: 240, detailsWidth: 320, viewsWidth: 176, detailsHeight: 256, codeWidth: 320, splitRatio: 50 };
 export type PanelSize = 'listWidth' | 'detailsWidth' | 'viewsWidth' | 'detailsHeight' | 'codeWidth' | 'splitRatio';
 export const panelLimits: Record<PanelSize, [number, number]> = {
   listWidth: [140, 1600],
