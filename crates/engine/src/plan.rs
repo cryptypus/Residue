@@ -1,6 +1,9 @@
 //! What is recorded, and how. The window offers one for every kind of program, and each part can be changed.
 
-use std::{env, io, path::{Path, PathBuf}};
+use std::io;
+use std::path::Path;
+#[cfg(windows)]
+use std::{env, path::PathBuf};
 
 use residue_core::{guard::TEST_NAME, path, steps::{Action, Group, Step}};
 use residue_platform::{about, system};
@@ -47,7 +50,10 @@ impl Default for Plan {
     }
 }
 
+#[cfg(windows)]
 pub const SCRIPTS: [&str; 10] = ["ps1", "bat", "cmd", "js", "jse", "vbs", "vbe", "wsf", "py", "pyw"];
+#[cfg(not(windows))]
+pub const SCRIPTS: [&str; 12] = ["sh", "bash", "zsh", "command", "py", "pyw", "js", "mjs", "rb", "pl", "applescript", "scpt"];
 
 /// The program that is started for a file.
 #[derive(Debug, PartialEq, Eq)]
@@ -106,7 +112,10 @@ impl Plan {
             return failed("Test build: only RSTest_ files can be started");
         }
         if self.sort != Sort::Script {
+            #[cfg(windows)]
             return if ending(file) == "exe" { Ok(Start { program: file.to_owned(), words: self.words.clone(), process: path::name(file).to_owned() }) } else { failed("Only .exe files can be started like this") };
+            #[cfg(not(windows))]
+            return Ok(Start { program: file.to_owned(), words: self.words.clone(), process: path::name(file).to_owned() });
         }
         // Windows asks before it opens one from the internet. An interpreter would not.
         if system::is_from_outside(file) {
@@ -118,6 +127,7 @@ impl Plan {
 }
 
 /// The interpreter of a script, and its words.
+#[cfg(windows)]
 fn opener(file: &str, words: &str) -> io::Result<(String, String)> {
     let system = |name: &str| format!(r"{}\System32\{name}", env::var("SystemRoot").unwrap_or_default());
     let (program, line) = match ending(file).as_str() {
@@ -141,16 +151,46 @@ fn opener(file: &str, words: &str) -> io::Result<(String, String)> {
     Ok((program, line.trim_end().to_owned()))
 }
 
+/// The interpreter of a script on macOS/Unix, and its arguments.
+#[cfg(not(windows))]
+fn opener(file: &str, words: &str) -> io::Result<(String, String)> {
+    let find_bin = |candidates: &[&str]| -> Option<String> {
+        candidates.iter().find(|p| Path::new(p).is_file()).map(|p| (*p).to_owned())
+    };
+    let (program, line) = match ending(file).as_str() {
+        "sh" | "command" => (find_bin(&["/bin/sh"]).unwrap_or_else(|| "/bin/sh".into()), format!("\"{file}\" {words}")),
+        "bash" => (find_bin(&["/bin/bash", "/opt/homebrew/bin/bash", "/usr/local/bin/bash"]).unwrap_or_else(|| "/bin/bash".into()), format!("\"{file}\" {words}")),
+        "zsh" => (find_bin(&["/bin/zsh", "/opt/homebrew/bin/zsh", "/usr/local/bin/zsh"]).unwrap_or_else(|| "/bin/zsh".into()), format!("\"{file}\" {words}")),
+        "py" | "pyw" => {
+            let Some(launcher) = find_bin(&["/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]) else {
+                return failed("Python 3 is not installed");
+            };
+            (launcher, format!("\"{file}\" {words}"))
+        }
+        "js" | "mjs" => {
+            let Some(launcher) = find_bin(&["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]) else {
+                return failed("Node.js is not installed");
+            };
+            (launcher, format!("\"{file}\" {words}"))
+        }
+        "rb" => (find_bin(&["/opt/homebrew/bin/ruby", "/usr/local/bin/ruby", "/usr/bin/ruby"]).unwrap_or_else(|| "/usr/bin/ruby".into()), format!("\"{file}\" {words}")),
+        "pl" => (find_bin(&["/opt/homebrew/bin/perl", "/usr/local/bin/perl", "/usr/bin/perl"]).unwrap_or_else(|| "/usr/bin/perl".into()), format!("\"{file}\" {words}")),
+        "applescript" | "scpt" => (find_bin(&["/usr/bin/osascript"]).unwrap_or_else(|| "/usr/bin/osascript".into()), format!("\"{file}\" {words}")),
+        _ => return failed("This is not a script that Residue can start"),
+    };
+    Ok((program, line.trim_end().to_owned()))
+}
+
 /// What a file most likely is. Only a suggestion.
 pub fn guess(file: &str) -> Sort {
-    const STORES: [&str; 6] = [r"\steamapps\common\", r"\epic games\", r"\gog games\", r"\riot games\", r"\xboxgames\", r"\ubisoft game launcher\games\"];
+    const STORES: [&str; 8] = [r"\steamapps\common\", "/steamapps/common/", r"\epic games\", "/epic games/", r"\gog games\", r"\riot games\", r"\xboxgames\", r"\ubisoft game launcher\games\"];
     const PARTS: [&str; 6] = ["UnityPlayer.dll", "steam_api64.dll", "steam_api.dll", "EOSSDK-Win64-Shipping.dll", "GameAssembly.dll", "Engine\\Binaries"];
     let ending = ending(file);
     if SCRIPTS.contains(&ending.as_str()) {
         return Sort::Script;
     }
     let is_setup = |text: &str| ["setup", "install"].iter().any(|word| text.to_lowercase().contains(word));
-    if ending == "msi" || is_setup(path::name(file)) || about::description(file).is_some_and(|text| is_setup(&text)) {
+    if matches!(ending.as_str(), "msi" | "dmg" | "pkg") || is_setup(path::name(file)) || about::description(file).is_some_and(|text| is_setup(&text)) {
         return Sort::Installer;
     }
     let is_game = STORES.iter().any(|store| file.to_lowercase().contains(store)) || Path::new(file).parent().is_some_and(|folder| PARTS.iter().any(|part| folder.join(part).exists()));

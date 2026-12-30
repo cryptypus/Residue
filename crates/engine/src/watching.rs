@@ -65,7 +65,10 @@ fn surroundings(windows: &str, app_folder: &str, app_name: &str) -> Surroundings
     Surroundings {
         drives: processes::drives(),
         windows: windows.to_owned(),
+        #[cfg(windows)]
         profile: std::env::var("USERPROFILE").unwrap_or_default(),
+        #[cfg(not(windows))]
+        profile: std::env::var("HOME").unwrap_or_default(),
         person: processes::person().unwrap_or_default(),
         app_folder: app_folder.to_owned(),
         app_name: app_name.to_owned(),

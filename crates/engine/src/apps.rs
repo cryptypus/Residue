@@ -7,15 +7,19 @@ use residue_core::{
     owner::Owner,
     path,
 };
-use residue_platform::{about, files, registry, system};
+use residue_platform::{files, registry, system};
+#[cfg(not(target_os = "macos"))]
+use residue_platform::about;
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::{Setup, places::{Certainty, Location, locations}, recording::{Found, Recording, Recordings}};
 
+#[cfg(not(target_os = "macos"))]
 const UNINSTALL: [&str; 3] = [
     r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall",
 ];
+#[cfg(not(target_os = "macos"))]
 const PACKAGES: &str = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -54,6 +58,7 @@ pub enum Uninstaller {
     Store,
 }
 
+#[cfg(not(target_os = "macos"))]
 fn clean_folder(text: &str) -> Option<String> {
     let folder = text.trim().trim_matches('"').trim_end_matches('\\');
     // A drive or one of the shared folders says nothing about one program.
@@ -82,6 +87,71 @@ pub fn split_command(command: &str) -> Option<(String, String)> {
 }
 
 pub fn installed(setup: &Setup) -> Vec<Installed> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = setup;
+        return installed_macos();
+    }
+    #[cfg(not(target_os = "macos"))]
+    installed_windows(setup)
+}
+
+#[cfg(target_os = "macos")]
+fn installed_macos() -> Vec<Installed> {
+    let mut dirs = vec![std::path::PathBuf::from("/Applications"), std::path::PathBuf::from("/System/Applications")];
+    if let Some(home) = env::var_os("HOME") {
+        dirs.push(std::path::PathBuf::from(home).join("Applications"));
+    }
+    let mut found = Vec::new();
+    for dir in dirs {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("app") || !path.is_dir() {
+                continue;
+            }
+            let plist = path.join("Contents/Info.plist");
+            let info = plist.is_file().then(|| {
+                std::process::Command::new("/usr/bin/plutil")
+                    .args(["-convert", "json", "-o", "-"])
+                    .arg(&plist)
+                    .output()
+                    .ok()
+                    .filter(|o| o.status.success())
+                    .and_then(|o| serde_json::from_slice::<serde_json::Value>(&o.stdout).ok())
+            }).flatten();
+            let get = |key: &str| info.as_ref().and_then(|v| v.get(key)).and_then(|v| v.as_str()).map(str::to_owned);
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_owned();
+            let name = get("CFBundleDisplayName").or_else(|| get("CFBundleName")).unwrap_or(stem);
+            if name.is_empty() {
+                continue;
+            }
+            let version = get("CFBundleShortVersionString").or_else(|| get("CFBundleVersion"));
+            let maker = get("CFBundleIdentifier");
+            let executable = get("CFBundleExecutable").map(|exe| path.join("Contents/MacOS").join(exe)).filter(|p| p.is_file()).map(|p| p.to_string_lossy().into_owned());
+            let folder = path.to_string_lossy().into_owned();
+            found.push(Installed {
+                id: maker.clone().unwrap_or_else(|| folder.clone()),
+                name,
+                maker,
+                version,
+                bytes: None,
+                folder: Some(folder),
+                icon: executable,
+                is_store: false,
+                uninstaller: Uninstaller::Missing,
+                is_folder_sure: true,
+            });
+        }
+    }
+    let mut seen = HashSet::new();
+    found.retain(|app| seen.insert((app.name.to_lowercase(), app.version.clone())));
+    found.sort_by_key(|app| app.name.to_lowercase());
+    found
+}
+
+#[cfg(not(target_os = "macos"))]
+fn installed_windows(setup: &Setup) -> Vec<Installed> {
     let mut found = Vec::new();
     for root in UNINSTALL {
         let Ok(Some((_, names))) = registry::look(root) else { continue };
@@ -131,6 +201,7 @@ fn is_windows_installer(program: &str) -> bool {
     ["msiexec.exe", "msiexec"].iter().any(|name| path::name(program).eq_ignore_ascii_case(name))
 }
 
+#[cfg(not(target_os = "macos"))]
 fn kind_of(command: Option<&str>) -> Uninstaller {
     match command.and_then(split_command) {
         Some((program, _)) if is_windows_installer(&program) => Uninstaller::Windows,
@@ -141,6 +212,7 @@ fn kind_of(command: Option<&str>) -> Uninstaller {
 }
 
 /// The folder of a program, unless many programs share it.
+#[cfg(not(target_os = "macos"))]
 fn folder_of(program: Option<&str>, setup: &Setup) -> Option<String> {
     let folder = clean_folder(path::parent(program?)?)?;
     let is_shared = path::is_within(&folder, &setup.windows) || setup.shelves().is_inside(&folder) || folder.to_lowercase().contains(r"\package cache\") || folder.to_lowercase().contains(r"\installshield installation information");
@@ -148,6 +220,7 @@ fn folder_of(program: Option<&str>, setup: &Setup) -> Option<String> {
 }
 
 /// Some apps register no icon. A program in their folder with the same name has it.
+#[cfg(not(target_os = "macos"))]
 fn program_in(folder: &str, title: &str) -> Option<String> {
     let name = simple(title);
     let entries = files::look(folder).ok()?;

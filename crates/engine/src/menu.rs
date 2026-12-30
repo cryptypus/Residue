@@ -13,13 +13,16 @@ fn key(setup: &Setup, entry: Entry) -> String {
 }
 
 const PLACE: &str = r"HKCU\Software\Classes\*\shell";
+#[cfg(windows)]
 const PROGRAM: &str = "residue-app.exe";
+#[cfg(not(windows))]
+const PROGRAM: &str = "residue-app";
 
 /// Whether a command starts Residue for this, from whatever folder. Entries of other programs are never ours, even with the same text.
 fn starts_us(command: &str, option: &str) -> bool {
     let command = command.trim().to_lowercase();
     let Some((program, rest)) = command.strip_prefix('"').and_then(|rest| rest.split_once('"')) else { return false };
-    program.rsplit('\\').next() == Some(PROGRAM) && rest.split_whitespace().next() == Some(option)
+    program.rsplit(['\\', '/']).next() == Some(PROGRAM) && rest.split_whitespace().next() == Some(option)
 }
 
 /// The entry, and what an older or moved Residue left there for the same thing. A test build sees only test entries.
