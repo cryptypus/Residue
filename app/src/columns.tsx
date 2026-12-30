@@ -86,7 +86,7 @@ export const steps: Column<Step>[] = [
 ];
 export const participants: Column<Participant>[] = [
   { id: 'path', width: 380, cell: process => <span className="flex items-center gap-2"><AppIcon path={process.path} className="size-5" /><Path text={process.path || process.name} /></span> }, { id: 'id', width: 80, cell: process => <span className="num text-small text-quiet">{process.id || ''}</span> },
-  { id: 'depth', width: 130, cell: ({ depth }) => typeof depth === 'string' ? choiceName(depth) : <span className="text-warn">From outside</span> }, { id: 'reason', width: 240, cell: ({ depth, unwatched }) => quiet(<Plain text={typeof depth === 'string' ? unwatched.length ? `Not watched: ${unwatched.join(', ')}` : '' : depth.outside} />) },
+  { id: 'depth', width: 130, cell: ({ depth }) => typeof depth === 'string' ? choiceName(depth) : <span className="text-warn">From outside</span> }, { id: 'reason', width: 240, cell: ({ depth, unwatched }) => quiet(<Plain text={[typeof depth === 'string' ? '' : depth.outside, unwatched.length ? `Not watched: ${unwatched.join(', ')}` : ''].filter(Boolean).join('; ')} />) },
   { id: 'exit', width: 110, cell: process => <span className={`num text-small ${process.exit ? 'text-warn' : 'text-quiet'}`}>{process.exit === null ? 'Running' : process.exit > 0xffff ? `0x${process.exit.toString(16)}` : process.exit}</span> },
 ];
 const hold = (held: Held): string => held.kind === 'changed' ? 'Changed file' : choiceName(held.kind);

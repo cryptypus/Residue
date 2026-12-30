@@ -158,12 +158,14 @@ async fn alone<T: Send + 'static>(app: AppHandle, job: impl FnOnce(&App) -> io::
 struct About {
     version: &'static str,
     is_administrator: bool,
+    supports_live_watch: bool,
+    sampled_watch: bool,
     only_tests: bool,
 }
 
 #[tauri::command]
 fn about() -> About {
-    About { version: env!("CARGO_PKG_VERSION"), is_administrator: system::is_administrator(), only_tests: ONLY_TESTS }
+    About { sampled_watch: cfg!(target_os = "macos"), supports_live_watch: cfg!(any(windows, target_os = "macos")), version: env!("CARGO_PKG_VERSION"), is_administrator: system::is_administrator(), only_tests: ONLY_TESTS }
 }
 
 #[tauri::command]

@@ -271,7 +271,7 @@ export const demo: Api = {
   compare_runs: async () => ({ left: 30, right: 30, both: 30, leftScore: 5, rightScore: 8, isCut: false }),
   describe: async ({ id, name, tags, note }) => { list = list.map(item => item.id === id ? { ...item, name, tags: tags.map(tag => tag.trim()).filter(Boolean), note } : item); return list.find(item => item.id === id)!; }, keep: async () => list[0]!,
   moment: async ({ time }) => { const until = steps.filter(step => step.time <= time).length; return { length: steps.at(-1)!.time, steps: until, ended: 1, alive: [{ name: 'npp Setup.exe 101', path: `${folder}npp Setup.exe`, busy: 0 }, { name: 'notepad++.exe 102', path: `${folder}notepad++.exe`, busy: 214 }], last: steps.slice(Math.max(0, until - 30), until).map((data, index) => ({ index: Math.max(0, until - 30) + index, data })).reverse() }; },
-  about: async () => ({ version: '0.1.0', isAdministrator: state === 'administrator', onlyTests: false }),
+  about: async () => ({ supportsLiveWatch: true, sampledWatch: false, version: '0.1.0', isAdministrator: state === 'administrator', onlyTests: false }),
   progress: async () => Math.floor(performance.now() * 90),
   recordings: async () => list,
   start: async ({ name }) => { await wait(1500); const made: Recording = { id: '9', name, stage: 'started', started: now, finished: null, unreadable: 0, hasActivity: false, isByHand: false, isWatch: false, tags: [], note: '', sandbox: null, plan: null }; list = [made, ...list]; return made; },

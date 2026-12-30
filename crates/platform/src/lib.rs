@@ -60,7 +60,13 @@ pub mod icon;
 #[cfg(not(windows))]
 #[path = "unix/line.rs"]
 pub mod line;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "macos/memory.rs"]
+pub mod memory;
+#[cfg(target_os = "macos")]
+#[path = "macos/observe.rs"]
+pub mod observe;
+#[cfg(not(any(windows, target_os = "macos")))]
 #[path = "unix/memory.rs"]
 pub mod memory;
 #[cfg(not(windows))]

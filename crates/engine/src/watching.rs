@@ -178,6 +178,10 @@ impl Watching {
     }
 
     fn join(&self, id: &str, folder: Option<&Path>, file: &str, plan: Plan) -> io::Result<()> {
+        if !cfg!(any(windows, target_os = "macos")) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "Live Watch is not implemented on this platform. Administrator access will not enable it."));
+        }
+
         let all = processes::all()?;
         let own: Vec<u32> = all.iter().filter(|process| process.path.as_deref().is_some_and(|path| path::same(path, file))).map(|process| process.id).collect();
         if own.is_empty() {
@@ -196,6 +200,10 @@ impl Watching {
 
     /// Starts an app and sees everything from its first instruction on.
     pub fn launch(&self, id: &str, file: &str, words: &str) -> io::Result<()> {
+        if !cfg!(windows) {
+            return Err(io::Error::new(io::ErrorKind::Unsupported, "Live Watch is not implemented on this platform. Administrator access will not enable it."));
+        }
+
         if !Path::new(file).is_absolute() || file.starts_with(r"\\") || !Path::new(file).is_file() || !file.to_lowercase().ends_with(".exe") {
             return Err(failed("Only programs on this PC can be started"));
         }
@@ -315,7 +323,7 @@ impl Watching {
         });
         // In the list before the session begins, so the first events find it.
         self.all.write().map_err(poisoned)?.insert(id.to_owned(), Arc::clone(&watched));
-        if session.is_none() && system::is_administrator() {
+        if cfg!(windows) && session.is_none() && system::is_administrator() {
             let all = Arc::clone(&self.all);
             match Session::start("Residue-Watch", move |heard| hear(&all, heard)) {
                 Ok(new) => {
@@ -333,7 +341,7 @@ impl Watching {
 
     fn go(&self, id: &str, collector: Collector) -> io::Result<()> {
         let watched = Arc::clone(&collector.watched);
-        if !watched.has_session.load(Relaxed) && !collector.may_be_blind && collector.expected.is_none() && !collector.followed.iter().any(|followed| followed.probe.is_some()) {
+        if !cfg!(target_os = "macos") && !watched.has_session.load(Relaxed) && !collector.may_be_blind && collector.expected.is_none() && !collector.followed.iter().any(|followed| followed.probe.is_some()) {
             let why = watched.timeline.processes().into_iter().find_map(|process| if let Depth::Outside(why) = process.depth { Some(why) } else { None });
             self.forget(id);
             return Err(failed(fitness::refused(&why.unwrap_or_default())));
@@ -366,7 +374,13 @@ impl Watching {
 
     /// Looks at the memory of everything in this watch. What it finds comes into the timeline a little later.
     pub fn look_at_memory(&self, id: &str) -> io::Result<()> {
-        self.get(id).ok_or_else(|| failed("It is not watched any more"))?.wants_memory.store(true, Relaxed);
+        let watched = self.get(id).ok_or_else(|| failed("It is not watched any more"))?;
+        #[cfg(target_os = "macos")]
+        if !watched.timeline.processes().iter().any(|process| residue_platform::memory::Memory::open(process.id).is_some()) {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied,
+                "macOS denied memory access to these processes, or they have exited. The target must permit debugging and macOS must authorize task access. Protected applications cannot be read."));
+        }
+        watched.wants_memory.store(true, Relaxed);
         Ok(())
     }
 

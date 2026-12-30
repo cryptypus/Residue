@@ -86,6 +86,8 @@ pub(crate) struct Collector {
     lost: u64,
     handed: Handed,
     looks: Looks,
+    #[cfg(target_os = "macos")]
+    descriptors: std::collections::HashSet<residue_platform::observe::Descriptor>,
 }
 
 /// Programs that a part of Windows starts for the app. They are not its children, and would be missed otherwise.
@@ -152,7 +154,7 @@ fn program_of(line: &str) -> Option<String> {
 
 impl Collector {
     pub(crate) fn new(watched: Arc<Watched>, around: Around) -> Self {
-        Self { watched, around, followed: Vec::new(), undecided: VecDeque::new(), expected: None, tasks: None, may_be_blind: false, ticks_per_second: ticks_per_second(), lost: 0, handed: Handed { before: std::thread::Builder::new().name("tasks".into()).spawn(|| tasks::all().unwrap_or_default()).ok(), ..Handed::default() }, looks: Looks { running: vec![], waiting: VecDeque::new(), left: MOST_LOOKS } }
+        Self { #[cfg(target_os = "macos")] descriptors: Default::default(), watched, around, followed: Vec::new(), undecided: VecDeque::new(), expected: None, tasks: None, may_be_blind: false, ticks_per_second: ticks_per_second(), lost: 0, handed: Handed { before: std::thread::Builder::new().name("tasks".into()).spawn(|| tasks::all().unwrap_or_default()).ok(), ..Handed::default() }, looks: Looks { running: vec![], waiting: VecDeque::new(), left: MOST_LOOKS } }
     }
 
     /// An app that is not running yet can wait until it is known what was there before it.
@@ -172,6 +174,8 @@ impl Collector {
     /// Joins a process that runs already.
     pub(crate) fn join(&mut self, id: u32, parent: u32) {
         self.adopt(id, parent, false);
+        #[cfg(target_os = "macos")]
+        self.process_observation(self.followed.len() - 1, Action::OpenedProcess, "Monitoring attached; process was already running");
     }
 
     /// Follows one more process. Returns why the probe is not in it.
@@ -181,7 +185,7 @@ impl Collector {
         let held = Held::open(id);
         let path = processes::path_of(id).unwrap_or_default();
         let name = path::name(&path).to_owned();
-        let left_out = (!self.watched.plan.probe).then(|| "Only watched from outside".to_owned());
+        let left_out = cfg!(target_os = "macos").then(|| "Sampled processes, open files and sockets; operations between samples and system calls are not captured".to_owned()).or_else(|| (!self.watched.plan.probe).then(|| "Only watched from outside".to_owned()));
         let probe = match left_out.or_else(|| fitness::why_not(&path, &self.around.data, self.around.only_tests)) {
             Some(why) => Err(why),
             None => if is_new { Probe::before_start(id, &self.around.probes) } else { Probe::join(id, &self.around.probes) }.map_err(|refusal| (if refusal == Refusal::HasEnded && held.is_some() { fitness::reason(Refusal::NeedsRights) } else { fitness::reason(refusal) }).to_owned()),
@@ -222,7 +226,21 @@ impl Collector {
     pub(crate) fn run(mut self) {
         let mut saved = Instant::now();
         let mut ending = None;
+        #[cfg(target_os = "macos")]
+        let mut sampled = Instant::now() - Duration::from_secs(1);
+        #[cfg(target_os = "macos")]
+        let mut descriptors_at = Instant::now() - Duration::from_secs(2);
         loop {
+            #[cfg(target_os = "macos")]
+            if sampled.elapsed() >= Duration::from_millis(250) {
+                self.sample_processes();
+                sampled = Instant::now();
+            }
+            #[cfg(target_os = "macos")]
+            if descriptors_at.elapsed() >= Duration::from_secs(1) && !self.watched.should_end.load(Acquire) {
+                self.sample_descriptors();
+                descriptors_at = Instant::now();
+            }
             let mut taken = 0;
             for index in 0..self.followed.len() {
                 self.let_in_children(index);
@@ -232,7 +250,7 @@ impl Collector {
             self.look_for_handed();
             self.listen(ending.is_some());
             for index in 0..self.followed.len() {
-                self.check(index);
+                if !cfg!(target_os = "macos") { self.check(index); }
             }
             self.look_at_memory();
             let hold = if self.has_session() { LATE } else { SOON };
@@ -267,6 +285,77 @@ impl Collector {
         self.count_lost();
         self.watched.has_ended.store(true, Relaxed);
         let _ = self.watched.timeline.save(u64::MAX);
+    }
+
+    /// Snapshot observations are deliberately labelled as such, never as intercepted calls.
+    #[cfg(target_os = "macos")]
+    fn sample_processes(&mut self) {
+        let Ok(all) = processes::all() else { return };
+        let roots: Vec<_> = self.followed.iter().filter(|p| !p.has_ended).map(|p| p.id).collect();
+        let family = processes::family(&roots, &all);
+        for process in all.iter().filter(|p| family.contains(&p.id)) {
+            if self.followed.iter().any(|p| p.id == process.id && !p.has_ended) { continue; }
+            self.adopt(process.id, process.parent, false);
+            let index = self.followed.len() - 1;
+            self.process_observation(index, Action::StartedProcess, "First observed in a process snapshot; exact start time is unknown");
+        }
+        for index in 0..self.followed.len() {
+            if self.followed[index].has_ended || all.iter().any(|p| p.id == self.followed[index].id) { continue; }
+            self.process_observation(index, Action::Ended, "No longer present in the process snapshot; exit status is unknown");
+            self.followed[index].has_ended = true;
+            let id = self.followed[index].id;
+            if let Ok(mut watch) = self.watched.watch.lock() {
+                watch.see(id, self.watched.started.elapsed().as_secs() as u32, Event::Stopped { process: id });
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn process_observation(&self, index: usize, action: Action, note: &str) {
+        let step = Step { note: note.into(), ..Step::new(action, &self.followed[index].path) };
+        self.snapshot_step(index, step);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn snapshot_step(&self, index: usize, step: Step) {
+        let followed = &self.followed[index];
+        let time = self.time(ticks());
+        if let Ok(mut watch) = self.watched.watch.lock() {
+            if self.watched.plan.counts(&step) { watch.add(followed.id, (time / PER_SECOND) as u32, &step); }
+        }
+        if self.watched.plan.keeps(&step) {
+            let _ = self.watched.timeline.write(|add| add(New { time, process: followed.place, thread: 0, origin: Origin::Snapshot, step, call: None }));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn sample_descriptors(&mut self) {
+        let ids: Vec<_> = self.followed.iter().filter(|p| !p.has_ended).map(|p| p.id).collect();
+        // Bound each sampling pass to one lsof invocation so Stop remains responsive.
+        if ids.len() > 256 {
+            self.coverage_gap("Open-file/socket sampling paused: more than 256 processes are being followed");
+            return;
+        }
+        match residue_platform::observe::snapshot(&ids) {
+            Ok(current) => {
+                for descriptor in current.difference(&self.descriptors) {
+                    if let Some(index) = self.followed.iter().position(|p| p.id == descriptor.pid && !p.has_ended) {
+                        if let Some(step) = descriptor.observation() { self.snapshot_step(index, step); }
+                    }
+                }
+                self.descriptors = current;
+            }
+            Err(error) => self.coverage_gap(&format!("Open-file/socket snapshot failed: {error}")),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn coverage_gap(&self, message: &str) {
+        for followed in self.followed.iter().filter(|p| !p.has_ended) {
+            self.watched.timeline.change(followed.place, |process| {
+                if !process.unwatched.iter().any(|gap| gap == message) { process.unwatched.push(message.into()); }
+            });
+        }
     }
 
     fn count_lost(&self) {
@@ -315,7 +404,8 @@ impl Collector {
         let is_enough = is_whole && ask.is_some() && self.looks.left == 0;
         let followed = &mut self.followed[index];
         // Where the probe may not go, nobody looks.
-        let (Some(probe), Ok(around), false) = (&followed.probe, around, is_enough || followed.has_ended || self.around.only_tests && !path::name(&followed.path).starts_with(TEST_NAME)) else { return self.answer(index, ask) };
+        let (Ok(around), false) = (around, is_enough || followed.has_ended || self.around.only_tests && !path::name(&followed.path).starts_with(TEST_NAME)) else { return self.answer(index, ask) };
+        if !cfg!(target_os = "macos") && followed.probe.is_none() { return self.answer(index, ask); }
         if self.looks.running.len() >= AT_ONCE {
             // A probe asks again.
             if ask.is_none() && !self.looks.waiting.contains(&(index, is_whole)) {
@@ -327,7 +417,7 @@ impl Collector {
             self.looks.left = self.looks.left.saturating_sub(1);
         }
         let id = followed.id;
-        let job = Job { id, place: followed.place, label: format!("{} {id}", path::name(&followed.path)), program: followed.path.clone(), rooms: probe.rooms(), is_whole, around, begun: self.watched.started };
+        let job = Job { id, place: followed.place, label: format!("{} {id}", path::name(&followed.path)), program: followed.path.clone(), rooms: followed.probe.as_ref().map(Probe::rooms).unwrap_or_default(), is_whole, around, begun: self.watched.started };
         followed.looks += 1;
         followed.suspicion = None;
         let timeline = Arc::clone(&self.watched.timeline);

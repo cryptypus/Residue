@@ -38,3 +38,37 @@ What Residue does not do, and where Windows or hardware sets a boundary.
 - Android, Linux, and macOS sandboxes.
 - Cloud uploads, public report sharing, and team/multi-user features.
 - Bundled third-party malware-family signature feeds.
+
+## macOS Watch
+
+On macOS, Watch attaches to an already-running executable and samples its process
+family every 250 milliseconds. It samples open regular files, directories and
+IPv4/IPv6 socket endpoints about once a second using macOS's libproc-backed
+`lsof`. New observations appear in the timeline with Snapshot origin. A file
+being open does not prove a read or write occurred; an observed connection does
+not include traffic, byte counts, DNS requests or TLS content. No administrator
+restart or injected probe is required for these snapshots.
+
+Each open-file snapshot has a two-second timeout and an 8 MiB output limit. At
+most 256 processes are inspected per pass; failures and this limit appear in the
+process list's coverage notes. Sampling can delay process observations while a
+snapshot is collected. macOS may hide descriptors of processes you cannot
+inspect. Empty results do not prove that no activity occurred.
+
+Read memory uses read-only Mach APIs and the existing bounded memory analysis
+pipeline. macOS must authorize task access and the target must permit debugging.
+Protected targets remain inaccessible; the UI reports denied access. The
+Debugging Tool entitlement is included in the macOS signing configuration, but
+an appropriately signed build and target permissions are still required.
+Windows-specific changed-image-page detection is not available on macOS.
+
+Processes and descriptors that appear and disappear between samples can be
+missed. Observation timestamps are not exact operation times; exit statuses are
+unknown. PID or descriptor reuse between samples can hide changes. Stop and
+Save recording use the normal Watch workflow. Start the application separately,
+then choose Watch; launching under a probe and Windows sandboxing are unavailable.
+
+Full event collection and system-call tracing are not implemented. An Endpoint
+Security collector requires an Apple-approved entitlement and signed deployment;
+that API exposes security events rather than every system call. This build does
+not request that unavailable entitlement or alter macOS protections.

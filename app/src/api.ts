@@ -39,7 +39,7 @@ import type { Running } from './types/Running';
 import type { Sort } from './types/Sort';
 import type { Summary } from './types/Summary';
 
-export interface About { version: string; isAdministrator: boolean; onlyTests: boolean }
+export interface About { supportsLiveWatch: boolean; sampledWatch: boolean; version: string; isAdministrator: boolean; onlyTests: boolean }
 export type Signature = 'valid' | 'invalid' | 'unsigned' | 'unknown';
 /** A file, and the place of the one inside it that is meant. */
 export interface At { path: string; inside: number[] }

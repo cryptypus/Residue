@@ -227,7 +227,11 @@ impl Timeline {
 
     /// Reads the memory of a process. The process may go on or end as soon as this returns.
     pub(crate) fn take_memory(&self, job: &Job) {
-        let Some(memory) = Memory::open(job.id) else { return };
+        let Some(memory) = Memory::open(job.id) else {
+            let detail = if cfg!(target_os = "macos") { " The target must permit debugging and macOS must authorize task access." } else { "" };
+            self.miss(format!("{}: memory access denied or process exited.{detail}", job.label));
+            return;
+        };
         let _ = fs::create_dir_all(self.folder().join(FOLDER));
         let regions = memory.regions();
         let mut found = Vec::new();
