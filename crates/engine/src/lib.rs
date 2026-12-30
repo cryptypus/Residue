@@ -53,15 +53,29 @@ impl Setup {
             let name = place.file_name()?.to_string_lossy().into_owned();
             return Some(Self {
                 data: place.join("data"),
-                windows: env::var("SystemRoot").ok()?,
+                windows: env::var("SystemRoot").unwrap_or_default(),
                 folders: vec![files::Root { path: place.join("Apps").to_string_lossy().into_owned(), depth: usize::MAX }],
                 keys: vec![registry::Root { path: format!(r"HKCU\Software\{name}") }],
                 only_tests: true,
             });
         }
+        #[cfg(windows)]
+        let data = data.or_else(|| Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join("Residue")))?;
+        #[cfg(target_os = "macos")]
+        let data = data.or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join("Library/Application Support/Residue")))?;
+        #[cfg(all(not(windows), not(target_os = "macos")))]
+        let data = data.or_else(|| {
+            env::var_os("XDG_DATA_HOME")
+                .map(|dir| PathBuf::from(dir).join("Residue"))
+                .or_else(|| env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share/Residue")))
+        })?;
+        #[cfg(windows)]
+        let windows = env::var("SystemRoot").ok()?;
+        #[cfg(not(windows))]
+        let windows = String::new();
         Some(Self {
-            data: data.or_else(|| Some(PathBuf::from(env::var_os("LOCALAPPDATA")?).join("Residue")))?,
-            windows: env::var("SystemRoot").ok()?,
+            data,
+            windows,
             folders: files::usual_roots(),
             keys: registry::usual_roots(),
             only_tests: ONLY_TESTS,

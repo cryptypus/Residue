@@ -64,7 +64,8 @@ impl Reader {
     /// It lies next to the app, and in tests some folders above them.
     pub fn new() -> io::Result<Self> {
         let own = env::current_exe()?;
-        let program = own.ancestors().skip(1).take(if cfg!(debug_assertions) { 7 } else { 1 }).map(|folder| folder.join("residue-worker.exe")).find(|file| file.is_file()).ok_or_else(|| io::Error::other("residue-worker.exe is missing"))?;
+        let name = if cfg!(windows) { "residue-worker.exe" } else { "residue-worker" };
+        let program = own.ancestors().skip(1).take(if cfg!(debug_assertions) { 7 } else { 1 }).map(|folder| folder.join(name)).find(|file| file.is_file()).ok_or_else(|| io::Error::other(format!("{name} is missing")))?;
         Ok(Self { program, limits: Limits { memory: 2 << 30, time: Duration::from_secs(120), output: 256 << 20 } })
     }
 
